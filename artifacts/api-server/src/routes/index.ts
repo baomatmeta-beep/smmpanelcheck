@@ -6,6 +6,7 @@ import { ordersRouter } from "./orders";
 import { eventsRouter } from "./events";
 import { dashboardRouter } from "./dashboard";
 import { cronRouter } from "./cron";
+import { adminRouter } from "./admin";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(ordersRouter);
 router.use(eventsRouter);
 router.use(dashboardRouter);
 router.use(cronRouter);
+router.use(adminRouter);
 
 export default router;

@@ -4,7 +4,7 @@ import { useHealthCheck } from "@workspace/api-client-react";
 import { Menu } from "lucide-react";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { data: health } = useHealthCheck({ query: { refetchInterval: 30000 } });
+  const { data: health } = useHealthCheck({ query: { queryKey: [], refetchInterval: 30000 } });
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (

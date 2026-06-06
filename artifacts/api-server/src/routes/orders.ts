@@ -7,9 +7,9 @@ import { fetchOrdersByIds, statusLabel, buildApiConfig } from "../lib/smm";
 import { syncOrdersForUser } from "../lib/sync";
 import { sendTelegramNotification } from "../lib/notify";
 import { logger } from "../lib/logger";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
-const DEFAULT_USER = "default";
 
 async function getApiConfig(userId: string) {
   const profileRows = await db
@@ -20,7 +20,8 @@ async function getApiConfig(userId: string) {
   return buildApiConfig(profileRows[0] ?? {});
 }
 
-router.get("/orders", async (req, res) => {
+router.get("/orders", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
     const parsed = ListOrdersQueryParams.safeParse(req.query);
     if (!parsed.success) {
@@ -31,7 +32,7 @@ router.get("/orders", async (req, res) => {
     const { status, search, page = 1, per_page = 20 } = parsed.data;
     const offset = (page - 1) * per_page;
 
-    const conditions = [eq(trackedOrdersTable.userId, DEFAULT_USER)];
+    const conditions = [eq(trackedOrdersTable.userId, userId)];
     if (status !== null && status !== undefined) {
       conditions.push(eq(trackedOrdersTable.status, status));
     }
@@ -73,7 +74,8 @@ router.get("/orders", async (req, res) => {
   }
 });
 
-router.post("/orders", async (req, res) => {
+router.post("/orders", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
     const parsed = AddOrderBody.safeParse(req.body);
     if (!parsed.success) {
@@ -82,7 +84,7 @@ router.post("/orders", async (req, res) => {
     }
 
     const { orderIds, label } = parsed.data;
-    const apiConfig = await getApiConfig(DEFAULT_USER);
+    const apiConfig = await getApiConfig(userId);
     const apiData = await fetchOrdersByIds(orderIds, apiConfig);
 
     const inserted = [];
@@ -93,7 +95,7 @@ router.post("/orders", async (req, res) => {
       const [row] = await db
         .insert(trackedOrdersTable)
         .values({
-          userId: DEFAULT_USER,
+          userId,
           orderId: oid,
           label: label ?? null,
           status,
@@ -109,7 +111,7 @@ router.post("/orders", async (req, res) => {
 
       if (row) {
         await db.insert(statusEventsTable).values({
-          userId: DEFAULT_USER,
+          userId,
           orderId: oid,
           oldStatus: null,
           newStatus: status,
@@ -130,9 +132,10 @@ router.post("/orders", async (req, res) => {
   }
 });
 
-router.post("/orders/sync", async (req, res) => {
+router.post("/orders/sync", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
-    const result = await syncOrdersForUser(DEFAULT_USER);
+    const result = await syncOrdersForUser(userId);
     res.json({ ...result, syncedAt: new Date() });
   } catch (err) {
     req.log.error({ err }, "Failed to sync orders");
@@ -140,7 +143,8 @@ router.post("/orders/sync", async (req, res) => {
   }
 });
 
-router.get("/orders/:orderId", async (req, res) => {
+router.get("/orders/:orderId", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
     const parsed = GetOrderParams.safeParse({ orderId: Number(req.params.orderId) });
     if (!parsed.success) {
@@ -149,11 +153,10 @@ router.get("/orders/:orderId", async (req, res) => {
     }
 
     const { orderId } = parsed.data;
-
     const rows = await db
       .select()
       .from(trackedOrdersTable)
-      .where(and(eq(trackedOrdersTable.orderId, orderId), eq(trackedOrdersTable.userId, DEFAULT_USER)))
+      .where(and(eq(trackedOrdersTable.orderId, orderId), eq(trackedOrdersTable.userId, userId)))
       .limit(1);
 
     if (rows.length === 0) {
@@ -165,7 +168,7 @@ router.get("/orders/:orderId", async (req, res) => {
     const events = await db
       .select()
       .from(statusEventsTable)
-      .where(and(eq(statusEventsTable.orderId, orderId), eq(statusEventsTable.userId, DEFAULT_USER)))
+      .where(and(eq(statusEventsTable.orderId, orderId), eq(statusEventsTable.userId, userId)))
       .orderBy(desc(statusEventsTable.createdAt))
       .limit(50);
 
@@ -183,7 +186,8 @@ router.get("/orders/:orderId", async (req, res) => {
   }
 });
 
-router.delete("/orders/:orderId", async (req, res) => {
+router.delete("/orders/:orderId", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
     const parsed = RemoveOrderParams.safeParse({ orderId: Number(req.params.orderId) });
     if (!parsed.success) {
@@ -193,12 +197,7 @@ router.delete("/orders/:orderId", async (req, res) => {
 
     await db
       .delete(trackedOrdersTable)
-      .where(
-        and(
-          eq(trackedOrdersTable.orderId, parsed.data.orderId),
-          eq(trackedOrdersTable.userId, DEFAULT_USER)
-        )
-      );
+      .where(and(eq(trackedOrdersTable.orderId, parsed.data.orderId), eq(trackedOrdersTable.userId, userId)));
 
     res.status(204).send();
   } catch (err) {
@@ -207,7 +206,8 @@ router.delete("/orders/:orderId", async (req, res) => {
   }
 });
 
-router.post("/orders/:orderId/refresh", async (req, res) => {
+router.post("/orders/:orderId/refresh", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
     const parsed = RefreshOrderParams.safeParse({ orderId: Number(req.params.orderId) });
     if (!parsed.success) {
@@ -216,11 +216,10 @@ router.post("/orders/:orderId/refresh", async (req, res) => {
     }
 
     const { orderId } = parsed.data;
-
     const rows = await db
       .select()
       .from(trackedOrdersTable)
-      .where(and(eq(trackedOrdersTable.orderId, orderId), eq(trackedOrdersTable.userId, DEFAULT_USER)))
+      .where(and(eq(trackedOrdersTable.orderId, orderId), eq(trackedOrdersTable.userId, userId)))
       .limit(1);
 
     if (rows.length === 0) {
@@ -229,7 +228,7 @@ router.post("/orders/:orderId/refresh", async (req, res) => {
     }
 
     const order = rows[0];
-    const apiConfig = await getApiConfig(DEFAULT_USER);
+    const apiConfig = await getApiConfig(userId);
     const apiData = await fetchOrdersByIds([orderId], apiConfig);
     const apiOrder = apiData[String(orderId)];
 
@@ -258,13 +257,13 @@ router.post("/orders/:orderId/refresh", async (req, res) => {
 
     if (newStatus !== oldStatus) {
       await db.insert(statusEventsTable).values({
-        userId: DEFAULT_USER,
+        userId,
         orderId,
         oldStatus,
         newStatus,
         source: "manual",
       });
-      await sendTelegramNotification(orderId, oldStatus, newStatus, DEFAULT_USER);
+      await sendTelegramNotification(orderId, oldStatus, newStatus, userId);
     }
 
     res.json({

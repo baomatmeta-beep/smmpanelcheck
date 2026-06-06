@@ -20,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Save, Loader2, KeyRound, MessageSquare, Timer, Copy,
   RefreshCw, CheckCircle2, XCircle, ExternalLink, ShieldCheck,
-  RotateCcw, Globe, Zap, Radio,
+  RotateCcw, Globe, Zap, Radio, Wifi,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +63,13 @@ export default function Settings() {
   const [testResult, setTestResult] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [copied, setCopied] = useState(false);
   const [apiSaving, setApiSaving] = useState(false);
+
+  // Connection test state
+  const [connTest, setConnTest] = useState<{
+    state: "idle" | "loading" | "ok" | "error";
+    responseMs?: number;
+    error?: string;
+  }>({ state: "idle" });
 
   useEffect(() => {
     if (profile) {
@@ -154,6 +161,25 @@ export default function Settings() {
   const applyPreset = (preset: typeof API_PRESETS[0]) => {
     setApiBaseUrl(preset.url);
     setApiType(preset.type);
+  };
+
+  const handleTestConnection = async () => {
+    setConnTest({ state: "loading" });
+    try {
+      const res = await fetch("/api/profile/test-connection", { method: "POST" });
+      const data = await res.json();
+      if (data.ok) {
+        setConnTest({ state: "ok", responseMs: data.responseMs });
+        toast({ title: "Kết nối thành công!", description: `API phản hồi trong ${data.responseMs}ms — ${data.apiType === "v2" ? "API V2" : "API Truyền Thống"}` });
+      } else {
+        setConnTest({ state: "error", responseMs: data.responseMs, error: data.error ?? "Kết nối thất bại" });
+        toast({ title: "Kết nối thất bại", description: data.error ?? "Kiểm tra lại API Token và URL", variant: "destructive" });
+      }
+    } catch {
+      setConnTest({ state: "error", error: "Không thể gọi server" });
+      toast({ title: "Lỗi", description: "Không thể kết nối server", variant: "destructive" });
+    }
+    setTimeout(() => setConnTest({ state: "idle" }), 6000);
   };
 
   return (
@@ -281,10 +307,38 @@ export default function Settings() {
             />
           </div>
 
-          <Button onClick={handleSaveApiConfig} disabled={apiSaving || !smmToken || !apiBaseUrl} className="font-mono">
-            {apiSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-            LƯU CẤU HÌNH API
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={handleSaveApiConfig} disabled={apiSaving || !smmToken || !apiBaseUrl} className="font-mono">
+              {apiSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+              LƯU CẤU HÌNH API
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleTestConnection}
+              disabled={!profile?.smmApiToken || connTest.state === "loading"}
+              className="font-mono"
+            >
+              {connTest.state === "loading" && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {connTest.state === "ok" && <CheckCircle2 className="w-4 h-4 mr-2 text-green-500" />}
+              {connTest.state === "error" && <XCircle className="w-4 h-4 mr-2 text-red-500" />}
+              {connTest.state === "idle" && <Wifi className="w-4 h-4 mr-2" />}
+              TEST KẾT NỐI
+            </Button>
+          </div>
+
+          {/* Connection test result banner */}
+          {connTest.state !== "idle" && (
+            <div className={cn(
+              "flex items-center gap-2 px-3 py-2 rounded-md border text-xs font-mono",
+              connTest.state === "ok" ? "border-green-500/40 bg-green-500/10 text-green-400" :
+              connTest.state === "error" ? "border-red-500/40 bg-red-500/10 text-red-400" :
+              "border-border bg-accent/20 text-muted-foreground"
+            )}>
+              {connTest.state === "loading" && <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang kiểm tra kết nối...</>}
+              {connTest.state === "ok" && <><CheckCircle2 className="w-3.5 h-3.5" /> Kết nối thành công — phản hồi {connTest.responseMs}ms</>}
+              {connTest.state === "error" && <><XCircle className="w-3.5 h-3.5" /> {connTest.error}</>}
+            </div>
+          )}
 
           {/* Current config indicator */}
           {profile && (

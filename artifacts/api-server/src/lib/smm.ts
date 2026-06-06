@@ -173,7 +173,7 @@ export async function listOrdersFromApi(
     });
     if (!resp.ok) return null;
     const data = await resp.json();
-    return data;
+    return data as { orders: SMMOrder[]; total: number };
   } catch (err) {
     logger.error({ err, baseUrl: config.baseUrl }, "Failed to list orders (traditional)");
     return null;

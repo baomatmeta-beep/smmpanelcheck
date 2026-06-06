@@ -27,7 +27,7 @@ export default function Orders() {
     status: status !== "all" ? parseInt(status) : undefined,
     page,
     per_page: 20
-  }, { query: { refetchInterval: 30000 } });
+  }, { query: { queryKey: [], refetchInterval: 30000 } });
 
   const addOrder = useAddOrder();
   const queryClient = useQueryClient();

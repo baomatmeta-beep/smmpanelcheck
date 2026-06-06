@@ -1,0 +1,3 @@
+- [Clerk Auth Setup](clerk-auth-setup.md) — clerkClient is an object (not a function), use clerkClient.users.getUser() directly; publishableKeyFromHost from @clerk/react/internal required for multi-domain prod support.
+- [Tailwind v4 Clerk CSS Layers](clerk-tailwind-v4.md) — must declare @layer theme, base, clerk, components, utilities before @import "tailwindcss"; and pass tailwindcss({ optimize: false }) to vite plugin or Clerk UI breaks in prod.
+- [Orval hooks queryKey](orval-query-key.md) — generated Orval hooks require queryKey in the query options object; pass queryKey: [] as a workaround when refetchInterval-only usage.

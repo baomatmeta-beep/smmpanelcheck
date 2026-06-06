@@ -3,39 +3,37 @@ import { db } from "@workspace/db";
 import { trackedOrdersTable, statusEventsTable } from "@workspace/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { statusLabel } from "../lib/smm";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
-const DEFAULT_USER = "default";
 
-router.get("/dashboard", async (req, res) => {
+router.get("/dashboard", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
     const [totalResult, statusCounts, recentEvents, lastChecked] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)` })
         .from(trackedOrdersTable)
-        .where(eq(trackedOrdersTable.userId, DEFAULT_USER)),
+        .where(eq(trackedOrdersTable.userId, userId)),
 
       db
-        .select({
-          status: trackedOrdersTable.status,
-          count: sql<number>`count(*)`,
-        })
+        .select({ status: trackedOrdersTable.status, count: sql<number>`count(*)` })
         .from(trackedOrdersTable)
-        .where(eq(trackedOrdersTable.userId, DEFAULT_USER))
+        .where(eq(trackedOrdersTable.userId, userId))
         .groupBy(trackedOrdersTable.status)
         .orderBy(trackedOrdersTable.status),
 
       db
         .select()
         .from(statusEventsTable)
-        .where(eq(statusEventsTable.userId, DEFAULT_USER))
+        .where(eq(statusEventsTable.userId, userId))
         .orderBy(desc(statusEventsTable.createdAt))
         .limit(10),
 
       db
         .select({ lastCheckedAt: trackedOrdersTable.lastCheckedAt })
         .from(trackedOrdersTable)
-        .where(eq(trackedOrdersTable.userId, DEFAULT_USER))
+        .where(eq(trackedOrdersTable.userId, userId))
         .orderBy(desc(trackedOrdersTable.lastCheckedAt))
         .limit(1),
     ]);

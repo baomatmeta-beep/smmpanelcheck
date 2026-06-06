@@ -1,10 +1,15 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { Activity, LayoutDashboard, ListOrdered, Settings, X } from "lucide-react";
+import { Activity, LayoutDashboard, ListOrdered, Settings, X, ShieldCheck, LogOut } from "lucide-react";
+import { useClerk, useUser } from "@clerk/react";
 import { cn } from "@/lib/utils";
 
+const ADMIN_EMAIL = "ngockhanhsocial@gmail.com";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
 const navItems = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/orders", label: "Đơn hàng", icon: ListOrdered },
   { href: "/events", label: "Nhật ký", icon: Activity },
   { href: "/settings", label: "Cài đặt", icon: Settings },
@@ -17,6 +22,19 @@ interface SidebarProps {
 
 export function Sidebar({ open, onClose }: SidebarProps) {
   const [location] = useLocation();
+  const { signOut } = useClerk();
+  const { user } = useUser();
+
+  const primaryEmail = user?.primaryEmailAddress?.emailAddress;
+  const isAdmin = primaryEmail === ADMIN_EMAIL;
+  const displayName =
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
+    primaryEmail?.split("@")[0] ||
+    "User";
+
+  const handleSignOut = () => {
+    signOut({ redirectUrl: basePath || "/" });
+  };
 
   const content = (
     <div className="w-64 border-r border-border bg-sidebar text-sidebar-foreground flex flex-col h-full">
@@ -55,10 +73,44 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             </Link>
           );
         })}
+
+        {isAdmin && (
+          <Link href="/admin" onClick={onClose}>
+            <div
+              className={cn(
+                "flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-md cursor-pointer transition-colors",
+                location === "/admin" || location.startsWith("/admin")
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+              )}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0 text-primary" />
+              Admin
+            </div>
+          </Link>
+        )}
       </div>
 
-      <div className="p-4 border-t border-sidebar-border text-xs text-sidebar-foreground/50 font-mono">
-        v1.0.0
+      {/* User info + logout */}
+      <div className="p-3 border-t border-sidebar-border">
+        <div className="flex items-center gap-2 mb-2 px-1">
+          <div className="w-7 h-7 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
+            <span className="text-primary text-xs font-mono font-bold">
+              {displayName[0]?.toUpperCase() ?? "U"}
+            </span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-mono font-semibold truncate">{displayName}</p>
+            <p className="text-[10px] font-mono text-sidebar-foreground/40 truncate">{primaryEmail}</p>
+          </div>
+        </div>
+        <button
+          onClick={handleSignOut}
+          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-mono text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50 rounded-md transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          Đăng xuất
+        </button>
       </div>
     </div>
   );
@@ -73,12 +125,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       {/* Mobile: drawer overlay */}
       {open && (
         <>
-          {/* Backdrop */}
           <div
             className="fixed inset-0 z-40 bg-black/60 md:hidden"
             onClick={onClose}
           />
-          {/* Drawer */}
           <div className="fixed inset-y-0 left-0 z-50 md:hidden flex">
             {content}
           </div>

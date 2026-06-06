@@ -12,7 +12,7 @@ export default function Events() {
   const { data: eventData, isLoading } = useListEvents({
     page,
     per_page: 50
-  }, { query: { refetchInterval: 30000 } });
+  }, { query: { queryKey: [], refetchInterval: 30000 } });
 
   return (
     <div className="flex flex-col gap-6 h-full">

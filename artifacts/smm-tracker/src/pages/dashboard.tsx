@@ -14,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 
 export default function Dashboard() {
   const { data: dashboard, isLoading } = useGetDashboard({ 
-    query: { refetchInterval: 30000 } 
+    query: { queryKey: [], refetchInterval: 30000 } 
   });
   
   const syncOrders = useSyncOrders();

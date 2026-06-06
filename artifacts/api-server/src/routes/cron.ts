@@ -17,30 +17,18 @@ async function validateToken(token: string): Promise<string | null> {
   return rows.length > 0 ? rows[0].userId : null;
 }
 
+// GET for external cron services (no auth header needed — token in query)
 router.get("/cron/sync", async (req, res) => {
   const token = (req.query.token as string) || "";
-
-  if (!token) {
-    res.status(401).json({ error: "Missing token" });
-    return;
-  }
+  if (!token) { res.status(401).json({ error: "Missing token" }); return; }
 
   const userId = await validateToken(token);
-  if (!userId) {
-    res.status(403).json({ error: "Invalid token" });
-    return;
-  }
+  if (!userId) { res.status(403).json({ error: "Invalid token" }); return; }
 
   logger.info({ userId }, "Cron sync triggered via GET");
-
   try {
     const result = await syncOrdersForUser(userId);
-    res.json({
-      success: true,
-      userId,
-      ...result,
-      syncedAt: new Date().toISOString(),
-    });
+    res.json({ success: true, userId, ...result, syncedAt: new Date().toISOString() });
   } catch (err) {
     logger.error({ err }, "Cron sync failed");
     res.status(500).json({ error: "Sync failed" });
@@ -53,28 +41,15 @@ router.post("/cron/sync", async (req, res) => {
     (req.body?.token as string) ||
     (req.headers["x-cron-token"] as string) ||
     "";
-
-  if (!token) {
-    res.status(401).json({ error: "Missing token" });
-    return;
-  }
+  if (!token) { res.status(401).json({ error: "Missing token" }); return; }
 
   const userId = await validateToken(token);
-  if (!userId) {
-    res.status(403).json({ error: "Invalid token" });
-    return;
-  }
+  if (!userId) { res.status(403).json({ error: "Invalid token" }); return; }
 
   logger.info({ userId }, "Cron sync triggered via POST");
-
   try {
     const result = await syncOrdersForUser(userId);
-    res.json({
-      success: true,
-      userId,
-      ...result,
-      syncedAt: new Date().toISOString(),
-    });
+    res.json({ success: true, userId, ...result, syncedAt: new Date().toISOString() });
   } catch (err) {
     logger.error({ err }, "Cron sync failed");
     res.status(500).json({ error: "Sync failed" });
@@ -83,30 +58,13 @@ router.post("/cron/sync", async (req, res) => {
 
 router.get("/cron/status", async (req, res) => {
   const token = (req.query.token as string) || "";
-
-  if (!token) {
-    res.status(401).json({ error: "Missing token" });
-    return;
-  }
+  if (!token) { res.status(401).json({ error: "Missing token" }); return; }
 
   const userId = await validateToken(token);
-  if (!userId) {
-    res.status(403).json({ error: "Invalid token" });
-    return;
-  }
+  if (!userId) { res.status(403).json({ error: "Invalid token" }); return; }
 
-  const rows = await db
-    .select()
-    .from(profilesTable)
-    .where(eq(profilesTable.userId, userId))
-    .limit(1);
-
-  res.json({
-    status: "ok",
-    userId,
-    timestamp: new Date().toISOString(),
-    hasSmmToken: !!rows[0]?.smmApiToken,
-  });
+  const rows = await db.select().from(profilesTable).where(eq(profilesTable.userId, userId)).limit(1);
+  res.json({ status: "ok", userId, timestamp: new Date().toISOString(), hasSmmToken: !!rows[0]?.smmApiToken });
 });
 
 export { router as cronRouter };

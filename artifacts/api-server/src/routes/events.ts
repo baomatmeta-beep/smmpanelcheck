@@ -3,11 +3,12 @@ import { db } from "@workspace/db";
 import { statusEventsTable } from "@workspace/db";
 import { ListEventsQueryParams } from "@workspace/api-zod";
 import { eq, and, desc, sql } from "drizzle-orm";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
-const DEFAULT_USER = "default";
 
-router.get("/events", async (req, res) => {
+router.get("/events", requireAuth, async (req, res) => {
+  const userId = (req as any).userId;
   try {
     const parsed = ListEventsQueryParams.safeParse(req.query);
     if (!parsed.success) {
@@ -18,7 +19,7 @@ router.get("/events", async (req, res) => {
     const { orderId, page = 1, per_page = 30 } = parsed.data;
     const offset = (page - 1) * per_page;
 
-    const conditions = [eq(statusEventsTable.userId, DEFAULT_USER)];
+    const conditions = [eq(statusEventsTable.userId, userId)];
     if (orderId !== null && orderId !== undefined) {
       conditions.push(eq(statusEventsTable.orderId, orderId));
     }
