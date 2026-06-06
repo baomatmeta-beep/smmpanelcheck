@@ -1,22 +1,31 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SMM Order Tracker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: orders
+    description: Tracked order operations
+  - name: events
+    description: Status event log
+  - name: profile
+    description: User profile
+  - name: telegram
+    description: Telegram notification settings
+  - name: dashboard
+    description: Dashboard summary
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +33,235 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get current user profile
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+    put:
+      operationId: updateProfile
+      tags: [profile]
+      summary: Update profile (API token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileInput"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+
+  /telegram:
+    get:
+      operationId: getTelegramSettings
+      tags: [telegram]
+      summary: Get Telegram notification settings
+      responses:
+        "200":
+          description: Telegram settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelegramSettings"
+    put:
+      operationId: updateTelegramSettings
+      tags: [telegram]
+      summary: Save Telegram bot token and chat ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelegramSettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelegramSettings"
+    delete:
+      operationId: deleteTelegramSettings
+      tags: [telegram]
+      summary: Remove Telegram settings
+      responses:
+        "204":
+          description: Deleted
+
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: List all tracked orders
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: ["integer", "null"]
+          description: Filter by status code
+        - name: search
+          in: query
+          schema:
+            type: ["string", "null"]
+          description: Search by order ID or label
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Paginated order list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderList"
+    post:
+      operationId: addOrder
+      tags: [orders]
+      summary: Add order IDs to track
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderInput"
+      responses:
+        "201":
+          description: Orders added
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TrackedOrder"
+
+  /orders/sync:
+    post:
+      operationId: syncOrders
+      tags: [orders]
+      summary: Sync order statuses from SMMpanel API now
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResult"
+
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      tags: [orders]
+      summary: Get single tracked order with recent events
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "404":
+          description: Not found
+    delete:
+      operationId: removeOrder
+      tags: [orders]
+      summary: Stop tracking an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removed
+
+  /orders/{orderId}/refresh:
+    post:
+      operationId: refreshOrder
+      tags: [orders]
+      summary: Manually refresh a single order from SMMpanel API
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackedOrder"
+
+  /events:
+    get:
+      operationId: listEvents
+      tags: [events]
+      summary: List status change events
+      parameters:
+        - name: orderId
+          in: query
+          schema:
+            type: ["integer", "null"]
+          description: Filter by order ID
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: Event log
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventList"
+
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Dashboard summary stats
+      responses:
+        "200":
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +269,199 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    Profile:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: string
+        smmApiToken:
+          type: ["string", "null"]
+        webhookToken:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, userId, webhookToken, createdAt]
+
+    ProfileInput:
+      type: object
+      properties:
+        smmApiToken:
+          type: string
+      required: [smmApiToken]
+
+    TelegramSettings:
+      type: object
+      properties:
+        id:
+          type: integer
+        chatId:
+          type: string
+        hasToken:
+          type: boolean
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, chatId, hasToken, enabled, createdAt]
+
+    TelegramSettingsInput:
+      type: object
+      properties:
+        botToken:
+          type: string
+        chatId:
+          type: string
+        enabled:
+          type: boolean
+      required: [botToken, chatId]
+
+    TrackedOrder:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        label:
+          type: ["string", "null"]
+        status:
+          type: integer
+        statusLabel:
+          type: string
+        charge:
+          type: ["string", "null"]
+        remains:
+          type: ["integer", "null"]
+        startCount:
+          type: ["integer", "null"]
+        link:
+          type: ["string", "null"]
+        quantity:
+          type: ["integer", "null"]
+        lastCheckedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, orderId, status, statusLabel, createdAt]
+
+    OrderDetail:
+      type: object
+      properties:
+        order:
+          $ref: "#/components/schemas/TrackedOrder"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusEvent"
+      required: [order, events]
+
+    OrderList:
+      type: object
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackedOrder"
+        total:
+          type: integer
+        page:
+          type: integer
+        perPage:
+          type: integer
+      required: [orders, total, page, perPage]
+
+    OrderInput:
+      type: object
+      properties:
+        orderIds:
+          type: array
+          items:
+            type: integer
+        label:
+          type: ["string", "null"]
+      required: [orderIds]
+
+    SyncResult:
+      type: object
+      properties:
+        updated:
+          type: integer
+        unchanged:
+          type: integer
+        errors:
+          type: integer
+        syncedAt:
+          type: string
+          format: date-time
+      required: [updated, unchanged, errors, syncedAt]
+
+    StatusEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        oldStatus:
+          type: ["integer", "null"]
+        newStatus:
+          type: integer
+        source:
+          type: string
+          enum: [manual, cron, webhook]
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, orderId, newStatus, source, createdAt]
+
+    EventList:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusEvent"
+        total:
+          type: integer
+        page:
+          type: integer
+        perPage:
+          type: integer
+      required: [events, total, page, perPage]
+
+    Dashboard:
+      type: object
+      properties:
+        totalOrders:
+          type: integer
+        byStatus:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusCount"
+        recentEvents:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusEvent"
+        lastSyncedAt:
+          type: ["string", "null"]
+          format: date-time
+      required: [totalOrders, byStatus, recentEvents]
+
+    StatusCount:
+      type: object
+      properties:
+        status:
+          type: integer
+        statusLabel:
+          type: string
+        count:
+          type: integer
+      required: [status, statusLabel, count]
