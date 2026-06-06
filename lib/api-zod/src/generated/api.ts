@@ -45,6 +45,18 @@ export const UpdateProfileResponse = zod.object({
 
 
 /**
+ * @summary Regenerate the cron/webhook token
+ */
+export const RegenerateCronTokenResponse = zod.object({
+  "id": zod.number(),
+  "userId": zod.string(),
+  "smmApiToken": zod.string().nullish(),
+  "webhookToken": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Get Telegram notification settings
  */
 export const GetTelegramSettingsResponse = zod.object({
@@ -81,8 +93,8 @@ export const listOrdersQueryPageDefault = 1;
 export const listOrdersQueryPerPageDefault = 20;
 
 export const ListOrdersQueryParams = zod.object({
-  "status": zod.coerce.number().nullish().describe('Filter by status code'),
-  "search": zod.coerce.string().nullish().describe('Search by order ID or label'),
+  "status": zod.coerce.number().nullish(),
+  "search": zod.coerce.string().nullish(),
   "page": zod.coerce.number().default(listOrdersQueryPageDefault),
   "per_page": zod.coerce.number().default(listOrdersQueryPerPageDefault)
 })
@@ -199,7 +211,7 @@ export const listEventsQueryPageDefault = 1;
 export const listEventsQueryPerPageDefault = 30;
 
 export const ListEventsQueryParams = zod.object({
-  "orderId": zod.coerce.number().nullish().describe('Filter by order ID'),
+  "orderId": zod.coerce.number().nullish(),
   "page": zod.coerce.number().default(listEventsQueryPageDefault),
   "per_page": zod.coerce.number().default(listEventsQueryPerPageDefault)
 })
@@ -238,6 +250,38 @@ export const GetDashboardResponse = zod.object({
   "createdAt": zod.coerce.date()
 })),
   "lastSyncedAt": zod.coerce.date().nullish()
+})
+
+
+/**
+ * @summary Trigger order sync via cron job URL (GET, token in query)
+ */
+export const TriggerCronSyncQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const TriggerCronSyncResponse = zod.object({
+  "success": zod.boolean(),
+  "userId": zod.string(),
+  "updated": zod.number(),
+  "unchanged": zod.number(),
+  "errors": zod.number(),
+  "syncedAt": zod.string()
+})
+
+
+/**
+ * @summary Check cron job system status
+ */
+export const GetCronStatusQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const GetCronStatusResponse = zod.object({
+  "status": zod.string(),
+  "userId": zod.string(),
+  "timestamp": zod.string(),
+  "hasSmmToken": zod.boolean()
 })
 
 

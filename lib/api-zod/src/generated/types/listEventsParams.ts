@@ -8,7 +8,6 @@
 
 export type ListEventsParams = {
 /**
- * Filter by order ID
  * @nullable
  */
 orderId?: number | null;

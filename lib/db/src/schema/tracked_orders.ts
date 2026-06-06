@@ -1,11 +1,11 @@
-import { pgTable, serial, integer, text, timestamp, numeric } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, bigint, text, timestamp, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 export const trackedOrdersTable = pgTable("tracked_orders", {
   id: serial("id").primaryKey(),
   userId: text("user_id").notNull().default("default"),
-  orderId: integer("order_id").notNull(),
+  orderId: bigint("order_id", { mode: "number" }).notNull(),
   label: text("label"),
   status: integer("status").notNull().default(-1),
   charge: numeric("charge", { precision: 12, scale: 4 }),

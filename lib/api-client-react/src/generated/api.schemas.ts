@@ -123,14 +123,28 @@ export interface Dashboard {
   lastSyncedAt?: string | null;
 }
 
+export interface CronSyncResult {
+  success: boolean;
+  userId: string;
+  updated: number;
+  unchanged: number;
+  errors: number;
+  syncedAt: string;
+}
+
+export interface CronStatus {
+  status: string;
+  userId: string;
+  timestamp: string;
+  hasSmmToken: boolean;
+}
+
 export type ListOrdersParams = {
 /**
- * Filter by status code
  * @nullable
  */
 status?: number | null;
 /**
- * Search by order ID or label
  * @nullable
  */
 search?: string | null;
@@ -140,11 +154,18 @@ per_page?: number;
 
 export type ListEventsParams = {
 /**
- * Filter by order ID
  * @nullable
  */
 orderId?: number | null;
 page?: number;
 per_page?: number;
+};
+
+export type TriggerCronSyncParams = {
+token: string;
+};
+
+export type GetCronStatusParams = {
+token: string;
 };
 

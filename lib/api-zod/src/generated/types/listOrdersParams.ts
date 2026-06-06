@@ -8,12 +8,10 @@
 
 export type ListOrdersParams = {
 /**
- * Filter by status code
  * @nullable
  */
 status?: number | null;
 /**
- * Search by order ID or label
  * @nullable
  */
 search?: string | null;

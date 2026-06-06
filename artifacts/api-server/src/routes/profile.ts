@@ -71,4 +71,28 @@ router.put("/profile", async (req, res) => {
   }
 });
 
+router.post("/profile/regenerate-token", async (req, res) => {
+  try {
+    const profile = await ensureProfile();
+    const newToken = randomBytes(32).toString("hex");
+    const [updated] = await db
+      .update(profilesTable)
+      .set({ webhookToken: newToken, updatedAt: new Date() })
+      .where(eq(profilesTable.id, profile.id))
+      .returning();
+
+    req.log.info({ userId: updated.userId }, "Cron token regenerated");
+    res.json({
+      id: updated.id,
+      userId: updated.userId,
+      smmApiToken: updated.smmApiToken,
+      webhookToken: updated.webhookToken,
+      createdAt: updated.createdAt,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to regenerate token");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 export { router as profileRouter, ensureProfile };

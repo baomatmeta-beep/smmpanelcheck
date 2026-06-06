@@ -5,6 +5,7 @@ import { telegramRouter } from "./telegram";
 import { ordersRouter } from "./orders";
 import { eventsRouter } from "./events";
 import { dashboardRouter } from "./dashboard";
+import { cronRouter } from "./cron";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use(telegramRouter);
 router.use(ordersRouter);
 router.use(eventsRouter);
 router.use(dashboardRouter);
+router.use(cronRouter);
 
 export default router;

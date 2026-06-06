@@ -19,6 +19,8 @@ tags:
     description: Telegram notification settings
   - name: dashboard
     description: Dashboard summary
+  - name: cron
+    description: Cron job automation endpoints
 
 paths:
   /healthz:
@@ -59,6 +61,19 @@ paths:
       responses:
         "200":
           description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+
+  /profile/regenerate-token:
+    post:
+      operationId: regenerateCronToken
+      tags: [profile]
+      summary: Regenerate the cron/webhook token
+      responses:
+        "200":
+          description: New token generated
           content:
             application/json:
               schema:
@@ -111,12 +126,10 @@ paths:
           in: query
           schema:
             type: ["integer", "null"]
-          description: Filter by status code
         - name: search
           in: query
           schema:
             type: ["string", "null"]
-          description: Search by order ID or label
         - name: page
           in: query
           schema:
@@ -230,7 +243,6 @@ paths:
           in: query
           schema:
             type: ["integer", "null"]
-          description: Filter by order ID
         - name: page
           in: query
           schema:
@@ -261,6 +273,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Dashboard"
+
+  /cron/sync:
+    get:
+      operationId: triggerCronSync
+      tags: [cron]
+      summary: Trigger order sync via cron job URL (GET, token in query)
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CronSyncResult"
+        "401":
+          description: Missing token
+        "403":
+          description: Invalid token
+
+  /cron/status:
+    get:
+      operationId: getCronStatus
+      tags: [cron]
+      summary: Check cron job system status
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: System status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CronStatus"
+        "401":
+          description: Missing token
+        "403":
+          description: Invalid token
 
 components:
   schemas:
@@ -465,3 +523,33 @@ components:
         count:
           type: integer
       required: [status, statusLabel, count]
+
+    CronSyncResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        userId:
+          type: string
+        updated:
+          type: integer
+        unchanged:
+          type: integer
+        errors:
+          type: integer
+        syncedAt:
+          type: string
+      required: [success, userId, updated, unchanged, errors, syncedAt]
+
+    CronStatus:
+      type: object
+      properties:
+        status:
+          type: string
+        userId:
+          type: string
+        timestamp:
+          type: string
+        hasSmmToken:
+          type: boolean
+      required: [status, userId, timestamp, hasSmmToken]

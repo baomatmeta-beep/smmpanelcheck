@@ -20,8 +20,11 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CronStatus,
+  CronSyncResult,
   Dashboard,
   EventList,
+  GetCronStatusParams,
   HealthStatus,
   ListEventsParams,
   ListOrdersParams,
@@ -33,7 +36,8 @@ import type {
   SyncResult,
   TelegramSettings,
   TelegramSettingsInput,
-  TrackedOrder
+  TrackedOrder,
+  TriggerCronSyncParams
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -271,6 +275,76 @@ export const useUpdateProfile = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdateProfileMutationOptions(options));
+    }
+
+export const getRegenerateCronTokenUrl = () => {
+
+
+
+
+  return `/api/profile/regenerate-token`
+}
+
+/**
+ * @summary Regenerate the cron/webhook token
+ */
+export const regenerateCronToken = async ( options?: RequestInit): Promise<Profile> => {
+
+  return customFetch<Profile>(getRegenerateCronTokenUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRegenerateCronTokenMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerateCronToken>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof regenerateCronToken>>, TError,void, TContext> => {
+
+const mutationKey = ['regenerateCronToken'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof regenerateCronToken>>, void> = () => {
+
+
+          return  regenerateCronToken(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegenerateCronTokenMutationResult = NonNullable<Awaited<ReturnType<typeof regenerateCronToken>>>
+
+    export type RegenerateCronTokenMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Regenerate the cron/webhook token
+ */
+export const useRegenerateCronToken = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerateCronToken>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof regenerateCronToken>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRegenerateCronTokenMutationOptions(options));
     }
 
 export const getGetTelegramSettingsUrl = () => {
@@ -1082,6 +1156,174 @@ export function useGetDashboard<TData = Awaited<ReturnType<typeof getDashboard>>
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getTriggerCronSyncUrl = (params: TriggerCronSyncParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/cron/sync?${stringifiedParams}` : `/api/cron/sync`
+}
+
+/**
+ * @summary Trigger order sync via cron job URL (GET, token in query)
+ */
+export const triggerCronSync = async (params: TriggerCronSyncParams, options?: RequestInit): Promise<CronSyncResult> => {
+
+  return customFetch<CronSyncResult>(getTriggerCronSyncUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getTriggerCronSyncQueryKey = (params?: TriggerCronSyncParams,) => {
+    return [
+    `/api/cron/sync`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getTriggerCronSyncQueryOptions = <TData = Awaited<ReturnType<typeof triggerCronSync>>, TError = ErrorType<void>>(params: TriggerCronSyncParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof triggerCronSync>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getTriggerCronSyncQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof triggerCronSync>>> = ({ signal }) => triggerCronSync(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof triggerCronSync>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type TriggerCronSyncQueryResult = NonNullable<Awaited<ReturnType<typeof triggerCronSync>>>
+export type TriggerCronSyncQueryError = ErrorType<void>
+
+
+/**
+ * @summary Trigger order sync via cron job URL (GET, token in query)
+ */
+
+export function useTriggerCronSync<TData = Awaited<ReturnType<typeof triggerCronSync>>, TError = ErrorType<void>>(
+ params: TriggerCronSyncParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof triggerCronSync>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getTriggerCronSyncQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetCronStatusUrl = (params: GetCronStatusParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/cron/status?${stringifiedParams}` : `/api/cron/status`
+}
+
+/**
+ * @summary Check cron job system status
+ */
+export const getCronStatus = async (params: GetCronStatusParams, options?: RequestInit): Promise<CronStatus> => {
+
+  return customFetch<CronStatus>(getGetCronStatusUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCronStatusQueryKey = (params?: GetCronStatusParams,) => {
+    return [
+    `/api/cron/status`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetCronStatusQueryOptions = <TData = Awaited<ReturnType<typeof getCronStatus>>, TError = ErrorType<void>>(params: GetCronStatusParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCronStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCronStatusQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCronStatus>>> = ({ signal }) => getCronStatus(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCronStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCronStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getCronStatus>>>
+export type GetCronStatusQueryError = ErrorType<void>
+
+
+/**
+ * @summary Check cron job system status
+ */
+
+export function useGetCronStatus<TData = Awaited<ReturnType<typeof getCronStatus>>, TError = ErrorType<void>>(
+ params: GetCronStatusParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCronStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCronStatusQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
