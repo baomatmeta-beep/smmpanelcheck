@@ -5,6 +5,7 @@
  * SMM Order Tracker API
  * OpenAPI spec version: 0.1.0
  */
+import type { ProfileApiType } from './profileApiType';
 
 export interface Profile {
   id: number;
@@ -12,5 +13,7 @@ export interface Profile {
   /** @nullable */
   smmApiToken?: string | null;
   webhookToken: string;
+  apiType: ProfileApiType;
+  apiBaseUrl: string;
   createdAt: Date;
 }

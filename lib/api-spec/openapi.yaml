@@ -340,17 +340,26 @@ components:
           type: ["string", "null"]
         webhookToken:
           type: string
+        apiType:
+          type: string
+          enum: [traditional, v2]
+        apiBaseUrl:
+          type: string
         createdAt:
           type: string
           format: date-time
-      required: [id, userId, webhookToken, createdAt]
+      required: [id, userId, webhookToken, apiType, apiBaseUrl, createdAt]
 
     ProfileInput:
       type: object
       properties:
         smmApiToken:
           type: string
-      required: [smmApiToken]
+        apiType:
+          type: string
+          enum: [traditional, v2]
+        apiBaseUrl:
+          type: string
 
     TelegramSettings:
       type: object

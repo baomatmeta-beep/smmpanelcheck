@@ -2,14 +2,23 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { trackedOrdersTable, statusEventsTable, profilesTable } from "@workspace/db";
 import { AddOrderBody, ListOrdersQueryParams, GetOrderParams, RemoveOrderParams, RefreshOrderParams } from "@workspace/api-zod";
-import { eq, and, desc, ilike, sql, or } from "drizzle-orm";
-import { fetchOrdersByIds, statusLabel } from "../lib/smm";
+import { eq, and, desc, ilike, sql } from "drizzle-orm";
+import { fetchOrdersByIds, statusLabel, buildApiConfig } from "../lib/smm";
 import { syncOrdersForUser } from "../lib/sync";
 import { sendTelegramNotification } from "../lib/notify";
 import { logger } from "../lib/logger";
 
 const router = Router();
 const DEFAULT_USER = "default";
+
+async function getApiConfig(userId: string) {
+  const profileRows = await db
+    .select()
+    .from(profilesTable)
+    .where(eq(profilesTable.userId, userId))
+    .limit(1);
+  return buildApiConfig(profileRows[0] ?? {});
+}
 
 router.get("/orders", async (req, res) => {
   try {
@@ -38,10 +47,7 @@ router.get("/orders", async (req, res) => {
     const whereClause = and(...conditions);
 
     const [totalResult, orders] = await Promise.all([
-      db
-        .select({ count: sql<number>`count(*)` })
-        .from(trackedOrdersTable)
-        .where(whereClause),
+      db.select({ count: sql<number>`count(*)` }).from(trackedOrdersTable).where(whereClause),
       db
         .select()
         .from(trackedOrdersTable)
@@ -51,15 +57,13 @@ router.get("/orders", async (req, res) => {
         .offset(offset),
     ]);
 
-    const total = Number(totalResult[0].count);
-
     res.json({
       orders: orders.map((o) => ({
         ...o,
         statusLabel: statusLabel(o.status),
         charge: o.charge ? String(o.charge) : null,
       })),
-      total,
+      total: Number(totalResult[0].count),
       page,
       perPage: per_page,
     });
@@ -78,15 +82,8 @@ router.post("/orders", async (req, res) => {
     }
 
     const { orderIds, label } = parsed.data;
-
-    const profile = await db
-      .select()
-      .from(profilesTable)
-      .where(eq(profilesTable.userId, DEFAULT_USER))
-      .limit(1);
-
-    const token = profile[0]?.smmApiToken;
-    const apiData = await fetchOrdersByIds(orderIds, token);
+    const apiConfig = await getApiConfig(DEFAULT_USER);
+    const apiData = await fetchOrdersByIds(orderIds, apiConfig);
 
     const inserted = [];
     for (const oid of orderIds) {
@@ -136,10 +133,7 @@ router.post("/orders", async (req, res) => {
 router.post("/orders/sync", async (req, res) => {
   try {
     const result = await syncOrdersForUser(DEFAULT_USER);
-    res.json({
-      ...result,
-      syncedAt: new Date(),
-    });
+    res.json({ ...result, syncedAt: new Date() });
   } catch (err) {
     req.log.error({ err }, "Failed to sync orders");
     res.status(500).json({ error: "Internal server error" });
@@ -235,14 +229,8 @@ router.post("/orders/:orderId/refresh", async (req, res) => {
     }
 
     const order = rows[0];
-    const profile = await db
-      .select()
-      .from(profilesTable)
-      .where(eq(profilesTable.userId, DEFAULT_USER))
-      .limit(1);
-
-    const token = profile[0]?.smmApiToken;
-    const apiData = await fetchOrdersByIds([orderId], token);
+    const apiConfig = await getApiConfig(DEFAULT_USER);
+    const apiData = await fetchOrdersByIds([orderId], apiConfig);
     const apiOrder = apiData[String(orderId)];
 
     if (!apiOrder) {

@@ -1,7 +1,7 @@
 import { db } from "@workspace/db";
 import { trackedOrdersTable, statusEventsTable, profilesTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
-import { fetchOrdersByIds, statusLabel } from "./smm";
+import { fetchOrdersByIds, statusLabel, buildApiConfig } from "./smm";
 import { sendTelegramNotification } from "./notify";
 import { logger } from "./logger";
 
@@ -10,13 +10,13 @@ export async function syncOrdersForUser(userId = "default"): Promise<{
   unchanged: number;
   errors: number;
 }> {
-  const profile = await db
+  const profileRows = await db
     .select()
     .from(profilesTable)
     .where(eq(profilesTable.userId, userId))
     .limit(1);
 
-  const token = profile[0]?.smmApiToken;
+  const apiConfig = buildApiConfig(profileRows[0] ?? {});
 
   const orders = await db
     .select()
@@ -40,7 +40,7 @@ export async function syncOrdersForUser(userId = "default"): Promise<{
   let errors = 0;
 
   for (const chunk of chunks) {
-    const apiData = await fetchOrdersByIds(chunk, token);
+    const apiData = await fetchOrdersByIds(chunk, apiConfig);
 
     for (const order of orders.filter((o) => chunk.includes(o.orderId))) {
       const apiOrder = apiData[String(order.orderId)];
@@ -91,6 +91,6 @@ export async function syncOrdersForUser(userId = "default"): Promise<{
     }
   }
 
-  logger.info({ updated, unchanged, errors }, "Sync completed");
+  logger.info({ updated, unchanged, errors, apiType: apiConfig.apiType }, "Sync completed");
   return { updated, unchanged, errors };
 }

@@ -20,27 +20,24 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Save, Loader2, KeyRound, MessageSquare, Timer, Copy,
   RefreshCw, CheckCircle2, XCircle, ExternalLink, ShieldCheck,
-  RotateCcw
+  RotateCcw, Globe, Zap, Radio,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const CRON_SERVICES = [
-  {
-    name: "cron-job.org",
-    url: "https://cron-job.org",
-    description: "Miễn phí, dễ dùng, hỗ trợ interval từ 1 phút",
-    recommended: true,
-  },
-  {
-    name: "EasyCron",
-    url: "https://www.easycron.com",
-    description: "Miễn phí 200 lần chạy/tháng, giao diện đơn giản",
-  },
-  {
-    name: "UptimeRobot",
-    url: "https://uptimerobot.com",
-    description: "Monitor + cron kết hợp, miễn phí 50 monitors",
-  },
+  { name: "cron-job.org", url: "https://cron-job.org", description: "Miễn phí, hỗ trợ interval từ 1 phút", recommended: true },
+  { name: "EasyCron", url: "https://www.easycron.com", description: "Miễn phí 200 lần/tháng, giao diện đơn giản" },
+  { name: "UptimeRobot", url: "https://uptimerobot.com", description: "Monitor + cron kết hợp, miễn phí 50 monitors" },
 ];
+
+const API_PRESETS: Array<{ label: string; url: string; type: "traditional" | "v2"; note: string }> = [
+  { label: "Hotrotuongtac.vn", url: "https://Hotrotuongtac.vn/api", type: "traditional", note: "Mặc định" },
+  { label: "SMMKing", url: "https://smmking.net/api/v2", type: "v2", note: "API V2" },
+  { label: "JustAnotherPanel", url: "https://justanotherpanel.com/api/v2", type: "v2", note: "API V2" },
+  { label: "SMMFollow", url: "https://smmfollow.com/api/v2", type: "v2", note: "API V2" },
+];
+
+type ApiType = "traditional" | "v2";
 
 export default function Settings() {
   const { data: profile } = useGetProfile();
@@ -52,15 +49,27 @@ export default function Settings() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  // API config state
+  const [apiType, setApiType] = useState<ApiType>("traditional");
+  const [apiBaseUrl, setApiBaseUrl] = useState("https://Hotrotuongtac.vn/api");
   const [smmToken, setSmmToken] = useState("");
+
+  // Telegram state
   const [tgBotToken, setTgBotToken] = useState("");
   const [tgChatId, setTgChatId] = useState("");
   const [tgEnabled, setTgEnabled] = useState(false);
+
+  // Cron test state
   const [testResult, setTestResult] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [copied, setCopied] = useState(false);
+  const [apiSaving, setApiSaving] = useState(false);
 
   useEffect(() => {
-    if (profile?.smmApiToken) setSmmToken(profile.smmApiToken);
+    if (profile) {
+      if (profile.smmApiToken) setSmmToken(profile.smmApiToken);
+      setApiType((profile.apiType as ApiType) ?? "traditional");
+      setApiBaseUrl(profile.apiBaseUrl ?? "https://Hotrotuongtac.vn/api");
+    }
   }, [profile]);
 
   useEffect(() => {
@@ -90,10 +99,7 @@ export default function Settings() {
       if (res.ok) {
         const data = await res.json();
         setTestResult("ok");
-        toast({
-          title: "Cron chạy thành công",
-          description: `Đã cập nhật ${data.updated ?? 0} đơn, không đổi ${data.unchanged ?? 0} đơn`,
-        });
+        toast({ title: "Cron chạy thành công", description: `Cập nhật ${data.updated ?? 0} đơn, không đổi ${data.unchanged ?? 0} đơn` });
       } else {
         setTestResult("error");
         toast({ title: "Lỗi", description: `Server trả về ${res.status}`, variant: "destructive" });
@@ -111,42 +117,43 @@ export default function Settings() {
         toast({ title: "Token mới đã tạo", description: "Cập nhật lại link cron job của bạn" });
         queryClient.invalidateQueries({ queryKey: getGetProfileQueryKey() });
       },
-      onError: () => {
-        toast({ title: "Lỗi", description: "Không thể tạo token mới", variant: "destructive" });
-      },
+      onError: () => toast({ title: "Lỗi", description: "Không thể tạo token mới", variant: "destructive" }),
     });
   };
 
-  const handleSaveApi = () => {
-    if (!smmToken) return;
-    updateProfile.mutate({ data: { smmApiToken: smmToken } }, {
-      onSuccess: () => {
-        toast({ title: "Thành công", description: "Đã cập nhật API Token" });
-        queryClient.invalidateQueries({ queryKey: getGetProfileQueryKey() });
-      },
-      onError: () => {
-        toast({ title: "Lỗi", description: "Không thể cập nhật cấu hình", variant: "destructive" });
-      },
-    });
+  const handleSaveApiConfig = () => {
+    if (!smmToken || !apiBaseUrl) return;
+    setApiSaving(true);
+    updateProfile.mutate(
+      { data: { smmApiToken: smmToken, apiType, apiBaseUrl } },
+      {
+        onSuccess: () => {
+          toast({ title: "Đã lưu cấu hình API", description: `Đang dùng ${apiType === "v2" ? "API V2" : "API Truyền Thống"}` });
+          queryClient.invalidateQueries({ queryKey: getGetProfileQueryKey() });
+        },
+        onError: () => toast({ title: "Lỗi", description: "Không thể cập nhật cấu hình", variant: "destructive" }),
+        onSettled: () => setApiSaving(false),
+      }
+    );
   };
 
   const handleSaveTg = () => {
     if (!tgChatId || !tgBotToken) return;
-    updateTg.mutate({
-      data: {
-        botToken: tgBotToken === "********" ? "" : tgBotToken,
-        chatId: tgChatId,
-        enabled: tgEnabled,
-      },
-    }, {
-      onSuccess: () => {
-        toast({ title: "Thành công", description: "Đã cập nhật cấu hình Telegram" });
-        queryClient.invalidateQueries({ queryKey: getGetTelegramSettingsQueryKey() });
-      },
-      onError: () => {
-        toast({ title: "Lỗi", description: "Không thể cập nhật cấu hình", variant: "destructive" });
-      },
-    });
+    updateTg.mutate(
+      { data: { botToken: tgBotToken === "********" ? "" : tgBotToken, chatId: tgChatId, enabled: tgEnabled } },
+      {
+        onSuccess: () => {
+          toast({ title: "Thành công", description: "Đã cập nhật cấu hình Telegram" });
+          queryClient.invalidateQueries({ queryKey: getGetTelegramSettingsQueryKey() });
+        },
+        onError: () => toast({ title: "Lỗi", description: "Không thể cập nhật cấu hình", variant: "destructive" }),
+      }
+    );
+  };
+
+  const applyPreset = (preset: typeof API_PRESETS[0]) => {
+    setApiBaseUrl(preset.url);
+    setApiType(preset.type);
   };
 
   return (
@@ -156,21 +163,154 @@ export default function Settings() {
         <p className="text-sm text-muted-foreground font-mono mt-1">Cấu hình kết nối API và tự động hoá</p>
       </div>
 
-      {/* ── CRON JOB ── */}
+      {/* ── API PANEL CONFIG ── */}
       <Card className="bg-card border-primary/30">
         <CardHeader>
           <CardTitle className="font-mono flex items-center gap-2">
-            <Timer className="w-4 h-4 text-primary" />
+            <Globe className="w-4 h-4 text-primary" />
+            CẤU HÌNH PANEL API
+          </CardTitle>
+          <CardDescription className="font-mono text-xs">
+            Chọn loại API phù hợp với panel của bạn — hệ thống tự động xử lý đúng format dữ liệu.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+
+          {/* API Type selector */}
+          <div className="space-y-2">
+            <Label className="font-mono text-xs font-bold text-muted-foreground">LOẠI API</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                onClick={() => setApiType("traditional")}
+                className={cn(
+                  "flex flex-col gap-1.5 p-4 rounded-md border text-left transition-all",
+                  apiType === "traditional"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border hover:border-primary/40 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <Radio className="w-4 h-4 shrink-0" />
+                  <span className="font-mono font-bold text-sm">API Truyền Thống</span>
+                  {apiType === "traditional" && <CheckCircle2 className="w-3.5 h-3.5 text-primary ml-auto" />}
+                </div>
+                <p className="font-mono text-xs leading-relaxed">
+                  Dùng cho Hotrotuongtac.vn và các panel cũ.<br />
+                  Endpoint: <code className="text-primary">/facebook/get_orders</code><br />
+                  Xác thực: <code className="text-primary">token=...</code>
+                </p>
+              </button>
+
+              <button
+                onClick={() => setApiType("v2")}
+                className={cn(
+                  "flex flex-col gap-1.5 p-4 rounded-md border text-left transition-all",
+                  apiType === "v2"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border hover:border-primary/40 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 shrink-0" />
+                  <span className="font-mono font-bold text-sm">API V2</span>
+                  <Badge variant="outline" className="font-mono text-[10px] px-1 py-0 border-primary/50 text-primary">Hiện đại</Badge>
+                  {apiType === "v2" && <CheckCircle2 className="w-3.5 h-3.5 text-primary ml-auto" />}
+                </div>
+                <p className="font-mono text-xs leading-relaxed">
+                  Hầu hết SMMpanel hiện nay.<br />
+                  Endpoint: <code className="text-primary">/api/v2</code> hoặc <code className="text-primary">/api</code><br />
+                  Xác thực: <code className="text-primary">key=...</code>
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick presets */}
+          <div className="space-y-2">
+            <Label className="font-mono text-xs font-bold text-muted-foreground">PANEL PHỔ BIẾN (chọn nhanh)</Label>
+            <div className="flex flex-wrap gap-2">
+              {API_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  onClick={() => applyPreset(p)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded border font-mono text-xs transition-colors",
+                    apiBaseUrl === p.url && apiType === p.type
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border hover:border-primary/50 text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {p.label}
+                  <span className="text-[10px] opacity-60">{p.note}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Base URL */}
+          <div className="space-y-2">
+            <Label htmlFor="api-base-url" className="font-mono text-xs font-bold text-muted-foreground">
+              BASE URL CỦA PANEL
+            </Label>
+            <Input
+              id="api-base-url"
+              placeholder={apiType === "v2" ? "https://yourpanel.com/api/v2" : "https://yourpanel.com/api"}
+              value={apiBaseUrl}
+              onChange={(e) => setApiBaseUrl(e.target.value)}
+              className="font-mono text-sm"
+            />
+            <p className="text-xs text-muted-foreground font-mono">
+              {apiType === "traditional"
+                ? "Hệ thống sẽ gọi POST {URL}/facebook/get_orders với tham số token + order_ids[]"
+                : "Hệ thống sẽ gọi POST {URL} với tham số key + action=status + orders=ID1,ID2,..."}
+            </p>
+          </div>
+
+          {/* Token */}
+          <div className="space-y-2">
+            <Label htmlFor="smm-token" className="font-mono text-xs font-bold text-muted-foreground">
+              {apiType === "v2" ? "API KEY (key=...)" : "API TOKEN (token=...)"}
+            </Label>
+            <Input
+              id="smm-token"
+              type="password"
+              placeholder={apiType === "v2" ? "Nhập API Key từ panel..." : "Nhập API Token từ panel..."}
+              value={smmToken}
+              onChange={(e) => setSmmToken(e.target.value)}
+              className="font-mono"
+            />
+          </div>
+
+          <Button onClick={handleSaveApiConfig} disabled={apiSaving || !smmToken || !apiBaseUrl} className="font-mono">
+            {apiSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            LƯU CẤU HÌNH API
+          </Button>
+
+          {/* Current config indicator */}
+          {profile && (
+            <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground pt-1 border-t border-border">
+              <span>Đang dùng:</span>
+              <Badge variant="outline" className={cn("font-mono text-[10px]", profile.apiType === "v2" ? "border-blue-500/50 text-blue-400" : "border-green-500/50 text-green-400")}>
+                {profile.apiType === "v2" ? "⚡ API V2" : "📡 Truyền Thống"}
+              </Badge>
+              <span className="truncate opacity-60">{profile.apiBaseUrl}</span>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── CRON JOB ── */}
+      <Card className="bg-card">
+        <CardHeader>
+          <CardTitle className="font-mono flex items-center gap-2">
+            <Timer className="w-4 h-4" />
             CRON JOB AUTOMATION
-            <Badge variant="outline" className="font-mono text-xs border-primary/50 text-primary ml-1">MỚI</Badge>
           </CardTitle>
           <CardDescription className="font-mono text-xs">
             Gọi link bên dưới từ dịch vụ cron bên ngoài để tự động sync đơn hàng định kỳ.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-
-          {/* URL box */}
           <div className="space-y-2">
             <Label className="font-mono text-xs font-bold text-muted-foreground flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -183,69 +323,38 @@ export default function Settings() {
                 className="font-mono text-xs bg-background/50 text-primary"
                 onClick={(e) => (e.target as HTMLInputElement).select()}
               />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleCopy}
-                disabled={!cronUrl}
-                className="shrink-0 font-mono"
-              >
+              <Button size="sm" variant="outline" onClick={handleCopy} disabled={!cronUrl} className="shrink-0 font-mono">
                 {copied ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground font-mono">
-              Chỉ cần dán URL này vào dịch vụ cron — không cần thêm header hay auth.
-            </p>
+            <p className="text-xs text-muted-foreground font-mono">Chỉ cần dán URL này vào dịch vụ cron — không cần thêm header hay auth.</p>
           </div>
 
-          {/* Test + Regen */}
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleTestCron}
-              disabled={!cronUrl || testResult === "loading"}
-              className="font-mono text-xs"
-            >
+            <Button variant="outline" size="sm" onClick={handleTestCron} disabled={!cronUrl || testResult === "loading"} className="font-mono text-xs">
               {testResult === "loading" && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
               {testResult === "ok" && <CheckCircle2 className="w-3.5 h-3.5 mr-1.5 text-green-500" />}
               {testResult === "error" && <XCircle className="w-3.5 h-3.5 mr-1.5 text-red-500" />}
               {testResult === "idle" && <RefreshCw className="w-3.5 h-3.5 mr-1.5" />}
               TEST CRON NOW
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleRegenToken}
-              disabled={regenToken.isPending}
-              className="font-mono text-xs text-muted-foreground hover:text-foreground"
-            >
-              {regenToken.isPending
-                ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                : <RotateCcw className="w-3.5 h-3.5 mr-1.5" />}
+            <Button variant="ghost" size="sm" onClick={handleRegenToken} disabled={regenToken.isPending} className="font-mono text-xs text-muted-foreground hover:text-foreground">
+              {regenToken.isPending ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5 mr-1.5" />}
               TẠO TOKEN MỚI
             </Button>
           </div>
 
-          {/* Recommended services */}
           <div className="space-y-2">
             <Label className="font-mono text-xs font-bold text-muted-foreground">DỊCH VỤ CRON MIỄN PHÍ ĐỀ XUẤT</Label>
             <div className="grid gap-2">
               {CRON_SERVICES.map((svc) => (
-                <a
-                  key={svc.name}
-                  href={svc.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-start gap-3 p-3 rounded-md border border-border hover:border-primary/50 hover:bg-accent/30 transition-colors group"
-                >
+                <a key={svc.name} href={svc.url} target="_blank" rel="noopener noreferrer"
+                  className="flex items-start gap-3 p-3 rounded-md border border-border hover:border-primary/50 hover:bg-accent/30 transition-colors group">
                   <ExternalLink className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-semibold">{svc.name}</span>
-                      {svc.recommended && (
-                        <Badge className="font-mono text-[10px] px-1.5 py-0">Khuyên dùng</Badge>
-                      )}
+                      {svc.recommended && <Badge className="font-mono text-[10px] px-1.5 py-0">Khuyên dùng</Badge>}
                     </div>
                     <p className="text-xs text-muted-foreground font-mono mt-0.5">{svc.description}</p>
                   </div>
@@ -253,49 +362,6 @@ export default function Settings() {
               ))}
             </div>
           </div>
-
-          {/* How-to guide */}
-          <div className="bg-background/60 rounded-md p-4 border border-border space-y-2">
-            <p className="font-mono text-xs font-bold text-muted-foreground">HƯỚNG DẪN NHANH (cron-job.org)</p>
-            <ol className="text-xs font-mono text-muted-foreground space-y-1.5 list-decimal list-inside">
-              <li>Đăng ký miễn phí tại <span className="text-primary">cron-job.org</span></li>
-              <li>Nhấn <span className="text-foreground">Create Cronjob</span> → dán URL bên trên vào ô URL</li>
-              <li>Chọn lịch chạy: mỗi <span className="text-foreground">5 phút</span>, <span className="text-foreground">15 phút</span>, hoặc <span className="text-foreground">1 giờ</span></li>
-              <li>Method: <span className="text-foreground">GET</span> — không cần thêm gì thêm</li>
-              <li>Lưu lại và bật <span className="text-foreground">Enable</span> — xong!</li>
-            </ol>
-          </div>
-
-        </CardContent>
-      </Card>
-
-      {/* ── SMM API ── */}
-      <Card className="bg-card">
-        <CardHeader>
-          <CardTitle className="font-mono flex items-center gap-2">
-            <KeyRound className="w-4 h-4" />
-            SMM PANEL API CONFIG
-          </CardTitle>
-          <CardDescription className="font-mono text-xs">
-            Kết nối với hệ thống Hotrotuongtac.vn thông qua API Key.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="smm-token" className="font-mono text-xs font-bold text-muted-foreground">API TOKEN</Label>
-            <Input
-              id="smm-token"
-              type="password"
-              placeholder="Nhập API Token của bạn..."
-              value={smmToken}
-              onChange={(e) => setSmmToken(e.target.value)}
-              className="font-mono"
-            />
-          </div>
-          <Button onClick={handleSaveApi} disabled={updateProfile.isPending} className="font-mono">
-            {updateProfile.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-            LƯU CẤU HÌNH SMM
-          </Button>
         </CardContent>
       </Card>
 
@@ -310,37 +376,20 @@ export default function Settings() {
             Nhận thông báo tự động khi trạng thái đơn hàng thay đổi.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="tg-bot-token" className="font-mono text-xs font-bold text-muted-foreground">BOT TOKEN</Label>
-              <Input
-                id="tg-bot-token"
-                type="password"
-                placeholder="Nhập Bot Token từ BotFather..."
-                value={tgBotToken}
-                onChange={(e) => setTgBotToken(e.target.value)}
-                className="font-mono"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="tg-chat-id" className="font-mono text-xs font-bold text-muted-foreground">CHAT ID</Label>
-              <Input
-                id="tg-chat-id"
-                placeholder="Nhập Chat ID..."
-                value={tgChatId}
-                onChange={(e) => setTgChatId(e.target.value)}
-                className="font-mono"
-              />
-            </div>
-            <div className="flex items-center space-x-2 border border-border p-4 rounded-md">
-              <Switch
-                id="tg-enabled"
-                checked={tgEnabled}
-                onCheckedChange={setTgEnabled}
-              />
-              <Label htmlFor="tg-enabled" className="font-mono text-sm cursor-pointer">Bật gửi thông báo</Label>
-            </div>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="tg-bot-token" className="font-mono text-xs font-bold text-muted-foreground">BOT TOKEN</Label>
+            <Input id="tg-bot-token" type="password" placeholder="Nhập Bot Token từ BotFather..."
+              value={tgBotToken} onChange={(e) => setTgBotToken(e.target.value)} className="font-mono" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="tg-chat-id" className="font-mono text-xs font-bold text-muted-foreground">CHAT ID</Label>
+            <Input id="tg-chat-id" placeholder="Nhập Chat ID..."
+              value={tgChatId} onChange={(e) => setTgChatId(e.target.value)} className="font-mono" />
+          </div>
+          <div className="flex items-center space-x-2 border border-border p-4 rounded-md">
+            <Switch id="tg-enabled" checked={tgEnabled} onCheckedChange={setTgEnabled} />
+            <Label htmlFor="tg-enabled" className="font-mono text-sm cursor-pointer">Bật gửi thông báo</Label>
           </div>
           <Button onClick={handleSaveTg} disabled={updateTg.isPending} className="font-mono">
             {updateTg.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}

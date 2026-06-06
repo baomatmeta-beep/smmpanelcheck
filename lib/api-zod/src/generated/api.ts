@@ -24,6 +24,8 @@ export const GetProfileResponse = zod.object({
   "userId": zod.string(),
   "smmApiToken": zod.string().nullish(),
   "webhookToken": zod.string(),
+  "apiType": zod.enum(['traditional', 'v2']),
+  "apiBaseUrl": zod.string(),
   "createdAt": zod.coerce.date()
 })
 
@@ -32,7 +34,9 @@ export const GetProfileResponse = zod.object({
  * @summary Update profile (API token)
  */
 export const UpdateProfileBody = zod.object({
-  "smmApiToken": zod.string()
+  "smmApiToken": zod.string().optional(),
+  "apiType": zod.enum(['traditional', 'v2']).optional(),
+  "apiBaseUrl": zod.string().optional()
 })
 
 export const UpdateProfileResponse = zod.object({
@@ -40,6 +44,8 @@ export const UpdateProfileResponse = zod.object({
   "userId": zod.string(),
   "smmApiToken": zod.string().nullish(),
   "webhookToken": zod.string(),
+  "apiType": zod.enum(['traditional', 'v2']),
+  "apiBaseUrl": zod.string(),
   "createdAt": zod.coerce.date()
 })
 
@@ -52,6 +58,8 @@ export const RegenerateCronTokenResponse = zod.object({
   "userId": zod.string(),
   "smmApiToken": zod.string().nullish(),
   "webhookToken": zod.string(),
+  "apiType": zod.enum(['traditional', 'v2']),
+  "apiBaseUrl": zod.string(),
   "createdAt": zod.coerce.date()
 })
 

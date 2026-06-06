@@ -9,17 +9,37 @@ export interface HealthStatus {
   status: string;
 }
 
+export type ProfileApiType = typeof ProfileApiType[keyof typeof ProfileApiType];
+
+
+export const ProfileApiType = {
+  traditional: 'traditional',
+  v2: 'v2',
+} as const;
+
 export interface Profile {
   id: number;
   userId: string;
   /** @nullable */
   smmApiToken?: string | null;
   webhookToken: string;
+  apiType: ProfileApiType;
+  apiBaseUrl: string;
   createdAt: string;
 }
 
+export type ProfileInputApiType = typeof ProfileInputApiType[keyof typeof ProfileInputApiType];
+
+
+export const ProfileInputApiType = {
+  traditional: 'traditional',
+  v2: 'v2',
+} as const;
+
 export interface ProfileInput {
-  smmApiToken: string;
+  smmApiToken?: string;
+  apiType?: ProfileInputApiType;
+  apiBaseUrl?: string;
 }
 
 export interface TelegramSettings {

@@ -7,8 +7,19 @@ import { randomBytes } from "crypto";
 import { logger } from "../lib/logger";
 
 const router = Router();
-
 const DEFAULT_USER = "default";
+
+function formatProfile(p: typeof profilesTable.$inferSelect) {
+  return {
+    id: p.id,
+    userId: p.userId,
+    smmApiToken: p.smmApiToken,
+    webhookToken: p.webhookToken,
+    apiType: p.apiType,
+    apiBaseUrl: p.apiBaseUrl,
+    createdAt: p.createdAt,
+  };
+}
 
 async function ensureProfile() {
   const existing = await db
@@ -30,13 +41,7 @@ async function ensureProfile() {
 router.get("/profile", async (req, res) => {
   try {
     const profile = await ensureProfile();
-    res.json({
-      id: profile.id,
-      userId: profile.userId,
-      smmApiToken: profile.smmApiToken,
-      webhookToken: profile.webhookToken,
-      createdAt: profile.createdAt,
-    });
+    res.json(formatProfile(profile));
   } catch (err) {
     req.log.error({ err }, "Failed to get profile");
     res.status(500).json({ error: "Internal server error" });
@@ -52,19 +57,27 @@ router.put("/profile", async (req, res) => {
     }
 
     const profile = await ensureProfile();
+    const updateData: Partial<typeof profilesTable.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+
+    if (parsed.data.smmApiToken !== undefined) {
+      updateData.smmApiToken = parsed.data.smmApiToken;
+    }
+    if (parsed.data.apiType !== undefined) {
+      updateData.apiType = parsed.data.apiType;
+    }
+    if (parsed.data.apiBaseUrl !== undefined) {
+      updateData.apiBaseUrl = parsed.data.apiBaseUrl;
+    }
+
     const [updated] = await db
       .update(profilesTable)
-      .set({ smmApiToken: parsed.data.smmApiToken, updatedAt: new Date() })
+      .set(updateData)
       .where(eq(profilesTable.id, profile.id))
       .returning();
 
-    res.json({
-      id: updated.id,
-      userId: updated.userId,
-      smmApiToken: updated.smmApiToken,
-      webhookToken: updated.webhookToken,
-      createdAt: updated.createdAt,
-    });
+    res.json(formatProfile(updated));
   } catch (err) {
     req.log.error({ err }, "Failed to update profile");
     res.status(500).json({ error: "Internal server error" });
@@ -82,13 +95,7 @@ router.post("/profile/regenerate-token", async (req, res) => {
       .returning();
 
     req.log.info({ userId: updated.userId }, "Cron token regenerated");
-    res.json({
-      id: updated.id,
-      userId: updated.userId,
-      smmApiToken: updated.smmApiToken,
-      webhookToken: updated.webhookToken,
-      createdAt: updated.createdAt,
-    });
+    res.json(formatProfile(updated));
   } catch (err) {
     req.log.error({ err }, "Failed to regenerate token");
     res.status(500).json({ error: "Internal server error" });

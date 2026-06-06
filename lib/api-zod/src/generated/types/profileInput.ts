@@ -5,7 +5,10 @@
  * SMM Order Tracker API
  * OpenAPI spec version: 0.1.0
  */
+import type { ProfileInputApiType } from './profileInputApiType';
 
 export interface ProfileInput {
-  smmApiToken: string;
+  smmApiToken?: string;
+  apiType?: ProfileInputApiType;
+  apiBaseUrl?: string;
 }
