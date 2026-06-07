@@ -3,12 +3,12 @@ import { db } from "@workspace/db";
 import { profilesTable, trackedOrdersTable, statusEventsTable } from "@workspace/db";
 import { clerkClient } from "@clerk/express";
 import { desc, sql, eq } from "drizzle-orm";
+import { randomBytes } from "crypto";
 import { requireAdmin } from "../middlewares/requireAuth";
 import { syncOrdersForUser } from "../lib/sync";
 
 const router = Router();
 
-// All admin routes are protected by requireAdmin
 router.use(requireAdmin);
 
 // System overview
@@ -31,7 +31,7 @@ router.get("/admin/stats", async (req, res) => {
   }
 });
 
-// List all users (with their profile info from Clerk + DB)
+// List all users (enriched with Clerk info + webhookToken for cron URLs)
 router.get("/admin/users", async (req, res) => {
   try {
     const profiles = await db
@@ -39,7 +39,6 @@ router.get("/admin/users", async (req, res) => {
       .from(profilesTable)
       .orderBy(desc(profilesTable.createdAt));
 
-    // Get order counts per user
     const orderCounts = await db
       .select({ userId: trackedOrdersTable.userId, count: sql<number>`count(*)` })
       .from(trackedOrdersTable)
@@ -47,7 +46,6 @@ router.get("/admin/users", async (req, res) => {
 
     const countMap = Object.fromEntries(orderCounts.map((r) => [r.userId, Number(r.count)]));
 
-    // Enrich with Clerk user info
     const enriched = await Promise.all(
       profiles.map(async (p) => {
         let email = "";
@@ -70,6 +68,7 @@ router.get("/admin/users", async (req, res) => {
           apiBaseUrl: p.apiBaseUrl,
           orderCount: countMap[p.userId] ?? 0,
           createdAt: p.createdAt,
+          webhookToken: p.webhookToken, // included for cron URL generation
         };
       })
     );
@@ -89,6 +88,37 @@ router.post("/admin/users/:userId/sync", async (req, res) => {
     res.json({ ...result, syncedAt: new Date() });
   } catch (err) {
     req.log.error({ err }, "Admin: failed to force sync user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// Regenerate webhook token for a specific user
+router.post("/admin/users/:userId/regen-token", async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    // Ensure profile exists
+    const existing = await db
+      .select()
+      .from(profilesTable)
+      .where(eq(profilesTable.userId, userId))
+      .limit(1);
+
+    const newToken = randomBytes(32).toString("hex");
+
+    if (existing.length > 0) {
+      await db
+        .update(profilesTable)
+        .set({ webhookToken: newToken, updatedAt: new Date() })
+        .where(eq(profilesTable.userId, userId));
+    } else {
+      await db.insert(profilesTable).values({ userId, webhookToken: newToken });
+    }
+
+    req.log.info({ userId }, "Admin: regenerated webhook token");
+    res.json({ ok: true, webhookToken: newToken });
+  } catch (err) {
+    req.log.error({ err }, "Admin: failed to regen token");
     res.status(500).json({ error: "Internal server error" });
   }
 });

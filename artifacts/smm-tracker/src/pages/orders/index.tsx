@@ -63,7 +63,7 @@ export default function Orders() {
   };
 
   return (
-    <div className="flex flex-col gap-6 h-full">
+    <div className="flex flex-col gap-6 h-full animate-in fade-in duration-300">
       <div className="flex items-center justify-between shrink-0">
         <div>
           <h1 className="text-2xl font-bold tracking-tight font-mono">ĐƠN HÀNG</h1>
