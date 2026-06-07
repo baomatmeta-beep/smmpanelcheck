@@ -155,6 +155,113 @@ router.delete("/admin/users/:userId/data", async (req, res) => {
   }
 });
 
+// Get single user's full profile
+router.get("/admin/users/:userId", async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const [profile] = await db
+      .select()
+      .from(profilesTable)
+      .where(eq(profilesTable.userId, userId))
+      .limit(1);
+
+    if (!profile) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    let email = "";
+    let name = "";
+    try {
+      const clerkUser = await clerkClient.users.getUser(userId);
+      email = clerkUser.emailAddresses.find((e: any) => e.id === clerkUser.primaryEmailAddressId)?.emailAddress ?? "";
+      name = [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ");
+    } catch { /* not found in Clerk */ }
+
+    const [[orderCount], [eventCount]] = await Promise.all([
+      db.select({ count: sql<number>`count(*)` }).from(trackedOrdersTable).where(eq(trackedOrdersTable.userId, userId)),
+      db.select({ count: sql<number>`count(*)` }).from(statusEventsTable).where(eq(statusEventsTable.userId, userId)),
+    ]);
+
+    res.json({
+      userId: profile.userId,
+      email,
+      name,
+      smmApiToken: profile.smmApiToken,
+      apiType: profile.apiType,
+      apiBaseUrl: profile.apiBaseUrl,
+      webhookToken: profile.webhookToken,
+      hasApiToken: !!profile.smmApiToken,
+      orderCount: Number(orderCount.count),
+      eventCount: Number(eventCount.count),
+      createdAt: profile.createdAt,
+      updatedAt: profile.updatedAt,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Admin: failed to get user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// Update user profile fields
+router.patch("/admin/users/:userId", async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { smmApiToken, apiType, apiBaseUrl } = req.body as {
+      smmApiToken?: string | null;
+      apiType?: string;
+      apiBaseUrl?: string;
+    };
+
+    const updates: Partial<{ smmApiToken: string | null; apiType: string; apiBaseUrl: string; updatedAt: Date }> = {
+      updatedAt: new Date(),
+    };
+    if (smmApiToken !== undefined) updates.smmApiToken = smmApiToken || null;
+    if (apiType !== undefined) updates.apiType = apiType;
+    if (apiBaseUrl !== undefined) updates.apiBaseUrl = apiBaseUrl;
+
+    const existing = await db.select().from(profilesTable).where(eq(profilesTable.userId, userId)).limit(1);
+    if (existing.length === 0) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    await db.update(profilesTable).set(updates).where(eq(profilesTable.userId, userId));
+
+    req.log.info({ userId, fields: Object.keys(updates) }, "Admin: updated user profile");
+    res.json({ ok: true });
+  } catch (err) {
+    req.log.error({ err }, "Admin: failed to update user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// Fully delete user — profile + all data
+router.delete("/admin/users/:userId", async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const [[orderCount], [eventCount]] = await Promise.all([
+      db.select({ count: sql<number>`count(*)` }).from(trackedOrdersTable).where(eq(trackedOrdersTable.userId, userId)),
+      db.select({ count: sql<number>`count(*)` }).from(statusEventsTable).where(eq(statusEventsTable.userId, userId)),
+    ]);
+
+    await db.delete(statusEventsTable).where(eq(statusEventsTable.userId, userId));
+    await db.delete(trackedOrdersTable).where(eq(trackedOrdersTable.userId, userId));
+    await db.delete(profilesTable).where(eq(profilesTable.userId, userId));
+
+    req.log.info({ userId }, "Admin: fully deleted user");
+    res.json({
+      ok: true,
+      deletedOrders: Number(orderCount.count),
+      deletedEvents: Number(eventCount.count),
+    });
+  } catch (err) {
+    req.log.error({ err }, "Admin: failed to delete user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 // List all users (enriched with Clerk info + webhookToken)
 router.get("/admin/users", async (req, res) => {
   try {
