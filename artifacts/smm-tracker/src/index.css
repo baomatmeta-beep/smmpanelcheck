@@ -69,24 +69,93 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-:root, .dark {
-  /* Default to dark mode completely */
+/* ── LIGHT THEME (default) ── */
+:root {
+  --button-outline: rgba(0,0,0, .08);
+  --badge-outline: rgba(0,0,0, .06);
+  --opaque-button-border-intensity: 9;
+  --elevate-1: rgba(0,0,0, .03);
+  --elevate-2: rgba(0,0,0, .06);
+
+  /* Clean bright palette */
+  --background: 210 20% 97%;
+  --foreground: 222 47% 11%;
+
+  --border: 214 32% 88%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --card-border: 214 32% 91%;
+
+  /* Dark navy sidebar — keeps contrast in light mode */
+  --sidebar: 222 47% 12%;
+  --sidebar-foreground: 210 40% 88%;
+  --sidebar-border: 222 47% 18%;
+  --sidebar-primary: 217 91% 60%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 222 47% 20%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 217 91% 60%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --popover-border: 214 32% 88%;
+
+  --primary: 217 91% 55%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 210 20% 93%;
+  --secondary-foreground: 222 47% 20%;
+
+  --muted: 210 20% 93%;
+  --muted-foreground: 215 16% 47%;
+
+  --accent: 210 20% 93%;
+  --accent-foreground: 222 47% 11%;
+
+  --destructive: 0 84% 55%;
+  --destructive-foreground: 0 0% 100%;
+
+  --input: 214 32% 88%;
+  --ring: 217 91% 55%;
+
+  --chart-1: 220 70% 50%;
+  --chart-2: 160 60% 40%;
+  --chart-3: 30 80% 50%;
+  --chart-4: 280 65% 55%;
+  --chart-5: 340 75% 50%;
+
+  --app-font-sans: 'Inter', sans-serif;
+  --app-font-serif: Georgia, serif;
+  --app-font-mono: 'JetBrains Mono', monospace;
+
+  /* Slightly rounded */
+  --radius: 0.5rem;
+
+  --shadow-2xs: 0px 1px 2px 0px hsl(220 13% 50% / 0.08);
+  --shadow-xs: 0px 1px 3px 0px hsl(220 13% 50% / 0.1);
+  --shadow-sm: 0px 1px 3px 0px hsl(220 13% 50% / 0.1), 0px 1px 2px -1px hsl(220 13% 50% / 0.06);
+  --shadow: 0px 2px 6px 0px hsl(220 13% 50% / 0.1), 0px 1px 2px -1px hsl(220 13% 50% / 0.06);
+  --shadow-md: 0px 4px 12px 0px hsl(220 13% 50% / 0.12), 0px 2px 4px -1px hsl(220 13% 50% / 0.08);
+  --shadow-lg: 0px 8px 24px 0px hsl(220 13% 50% / 0.12), 0px 4px 8px -2px hsl(220 13% 50% / 0.08);
+  --shadow-xl: 0px 16px 32px 0px hsl(220 13% 50% / 0.14), 0px 8px 16px -4px hsl(220 13% 50% / 0.1);
+  --shadow-2xl: 0px 24px 48px 0px hsl(220 13% 50% / 0.16);
+}
+
+/* ── DARK THEME ── */
+.dark {
   --button-outline: rgba(255,255,255, .10);
   --badge-outline: rgba(255,255,255, .05);
-
   --opaque-button-border-intensity: 9;
-
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  /* A very dark, sleek palette resembling a trading terminal */
-  --background: 220 10% 8%; 
-  --foreground: 210 20% 90%; 
+  --background: 220 10% 8%;
+  --foreground: 210 20% 90%;
 
-  --border: 220 10% 18%; 
-  --card: 220 10% 10%; 
-  --card-foreground: 210 20% 90%; 
-  --card-border: 220 10% 15%; 
+  --border: 220 10% 18%;
+  --card: 220 10% 10%;
+  --card-foreground: 210 20% 90%;
+  --card-border: 220 10% 15%;
 
   --sidebar: 220 10% 6%;
   --sidebar-foreground: 210 20% 85%;
@@ -118,7 +187,7 @@
 
   --input: 220 10% 20%;
   --ring: 217 91% 60%;
-  
+
   --chart-1: 220 70% 50%;
   --chart-2: 160 60% 45%;
   --chart-3: 30 80% 55%;
@@ -128,18 +197,17 @@
   --app-font-sans: 'Inter', sans-serif;
   --app-font-serif: Georgia, serif;
   --app-font-mono: 'JetBrains Mono', monospace;
-  
-  /* Sharp corners */
-  --radius: 0.25rem; 
 
-  --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.1);
-  --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.1);
-  --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
-  --shadow: 0px 2px 0px 0px hsl(0 0% 0% / 0.1), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
-  --shadow-md: 0px 2px 0px 0px hsl(0 0% 0% / 0.1), 0px 2px 4px -1px hsl(0 0% 0% / 0.1);
-  --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0.1), 0px 4px 6px -1px hsl(0 0% 0% / 0.1);
-  --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.1), 0px 8px 10px -1px hsl(0 0% 0% / 0.1);
-  --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.1);
+  --radius: 0.375rem;
+
+  --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.15);
+  --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.15);
+  --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0.15), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+  --shadow: 0px 2px 0px 0px hsl(0 0% 0% / 0.15), 0px 1px 2px -1px hsl(0 0% 0% / 0.1);
+  --shadow-md: 0px 2px 0px 0px hsl(0 0% 0% / 0.15), 0px 2px 4px -1px hsl(0 0% 0% / 0.1);
+  --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0.15), 0px 4px 6px -1px hsl(0 0% 0% / 0.1);
+  --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.15), 0px 8px 10px -1px hsl(0 0% 0% / 0.1);
+  --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.15);
 }
 
 @layer base {

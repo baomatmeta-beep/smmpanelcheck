@@ -5,11 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
   Users, BarChart2, Activity, RefreshCw, Loader2, ShieldCheck,
   AlertTriangle, Timer, Copy, CheckCircle2, RotateCcw, ExternalLink,
-  Zap, Clock,
+  Zap, Clock, Trash2, Database, ChevronLeft, ChevronRight, AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -23,10 +24,24 @@ const CRON_SERVICES = [
 
 interface AdminStats { totalUsers: number; totalOrders: number; totalEvents: number; }
 
+interface DbStats {
+  events: { count: number; oldest: string | null; newest: string | null };
+  orders: { count: number; oldest: string | null };
+  profiles: { count: number };
+  estimatedSizeKb: number;
+}
+
 interface AdminUser {
   userId: string; email: string; name: string;
   hasApiToken: boolean; apiType: string | null; apiBaseUrl: string | null;
   orderCount: number; createdAt: string; webhookToken?: string | null;
+}
+
+interface AdminUsersResponse {
+  users: AdminUser[];
+  total: number;
+  page: number;
+  perPage: number;
 }
 
 interface AdminEvent {
@@ -40,9 +55,19 @@ const STATUS_LABELS: Record<number, string> = {
 };
 
 const STATUS_COLORS: Record<number, string> = {
-  [-1]: "text-yellow-400", 0: "text-blue-400", 1: "text-green-400",
-  2: "text-red-400", 3: "text-orange-400", 4: "text-yellow-500", 10: "text-purple-400",
+  [-1]: "text-yellow-500", 0: "text-blue-500", 1: "text-green-500",
+  2: "text-red-500", 3: "text-orange-500", 4: "text-yellow-600", 10: "text-purple-500",
 };
+
+function formatBytes(kb: number) {
+  if (kb < 1024) return `${kb} KB`;
+  return `${(kb / 1024).toFixed(1)} MB`;
+}
+
+function formatDate(d: string | null) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
 
 function CronUrlRow({ u, onRegenDone }: { u: AdminUser; onRegenDone: () => void }) {
   const { toast } = useToast();
@@ -65,36 +90,29 @@ function CronUrlRow({ u, onRegenDone }: { u: AdminUser; onRegenDone: () => void 
     try {
       const res = await fetch(`/api/admin/users/${u.userId}/regen-token`, { method: "POST", credentials: "include" });
       if (res.ok) {
-        toast({ title: "Token mới đã tạo", description: `${u.email || u.userId.slice(0, 12)}` });
+        toast({ title: "Token mới đã tạo", description: u.email || u.userId.slice(0, 12) });
         onRegenDone();
       } else {
         toast({ title: "Lỗi", description: "Không thể tạo token mới", variant: "destructive" });
       }
     } catch {
       toast({ title: "Lỗi", description: "Không thể gọi server", variant: "destructive" });
-    } finally {
-      setRegenerating(false);
-    }
+    } finally { setRegenerating(false); }
   };
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2 font-mono text-xs">
-        <span className="text-muted-foreground shrink-0 w-40 truncate">
-          {u.email || u.userId.slice(0, 16) + "..."}
-        </span>
-        <Badge variant="outline" className={cn("font-mono text-[10px] shrink-0", u.hasApiToken ? "border-green-500/40 text-green-400" : "border-red-500/40 text-red-400")}>
+        <span className="text-muted-foreground shrink-0 w-40 truncate">{u.email || u.userId.slice(0, 16) + "..."}</span>
+        <Badge variant="outline" className={cn("font-mono text-[10px] shrink-0",
+          u.hasApiToken ? "border-green-500/40 text-green-500" : "border-red-500/40 text-red-500")}>
           {u.hasApiToken ? `✓ ${u.apiType ?? "API"}` : "No token"}
         </Badge>
-        <span className="text-muted-foreground opacity-40 shrink-0">{u.orderCount} đơn</span>
+        <span className="text-muted-foreground/40 shrink-0">{u.orderCount} đơn</span>
       </div>
       <div className="flex gap-2">
-        <Input
-          readOnly
-          value={cronUrl || "Chưa có profile"}
-          className="font-mono text-xs bg-background/50 text-primary h-8"
-          onClick={(e) => (e.target as HTMLInputElement).select()}
-        />
+        <Input readOnly value={cronUrl || "Chưa có profile"} className="font-mono text-xs bg-muted/30 text-primary h-8"
+          onClick={(e) => (e.target as HTMLInputElement).select()} />
         <Button size="sm" variant="outline" onClick={handleCopy} disabled={!cronUrl} className="shrink-0 h-8 w-8 p-0">
           {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
         </Button>
@@ -111,25 +129,39 @@ export default function AdminPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [syncingUser, setSyncingUser] = useState<string | null>(null);
+  const [deletingUser, setDeletingUser] = useState<string | null>(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<string | null>(null);
+  const [usersPage, setUsersPage] = useState(1);
+
+  // DB Cleanup state
+  const [daysToKeep, setDaysToKeep] = useState(30);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanResult, setCleanResult] = useState<{ deletedEvents: number; cutoffDate: string } | null>(null);
 
   const primaryEmail = user?.primaryEmailAddress?.emailAddress;
   const isAdmin = primaryEmail === ADMIN_EMAIL;
 
   const { data: stats, isLoading: statsLoading } = useQuery<AdminStats>({
     queryKey: ["admin-stats"],
-    queryFn: () => fetch("/api/admin/stats", { credentials: "include" }).then((r) => r.json() as Promise<AdminStats>),
+    queryFn: () => fetch("/api/admin/stats", { credentials: "include" }).then(r => r.json()),
     enabled: isAdmin, refetchInterval: 30000,
   });
 
-  const { data: usersData, isLoading: usersLoading, refetch: refetchUsers } = useQuery<{ users: AdminUser[] }>({
-    queryKey: ["admin-users"],
-    queryFn: () => fetch("/api/admin/users", { credentials: "include" }).then((r) => r.json() as Promise<{ users: AdminUser[] }>),
+  const { data: dbStats, isLoading: dbStatsLoading, refetch: refetchDbStats } = useQuery<DbStats>({
+    queryKey: ["admin-db-stats"],
+    queryFn: () => fetch("/api/admin/db/stats", { credentials: "include" }).then(r => r.json()),
+    enabled: isAdmin,
+  });
+
+  const { data: usersData, isLoading: usersLoading, refetch: refetchUsers } = useQuery<AdminUsersResponse>({
+    queryKey: ["admin-users", usersPage],
+    queryFn: () => fetch(`/api/admin/users?page=${usersPage}&per_page=10`, { credentials: "include" }).then(r => r.json()),
     enabled: isAdmin, refetchInterval: 60000,
   });
 
   const { data: eventsData } = useQuery<{ events: AdminEvent[] }>({
     queryKey: ["admin-events"],
-    queryFn: () => fetch("/api/admin/events", { credentials: "include" }).then((r) => r.json() as Promise<{ events: AdminEvent[] }>),
+    queryFn: () => fetch("/api/admin/events", { credentials: "include" }).then(r => r.json()),
     enabled: isAdmin, refetchInterval: 30000,
   });
 
@@ -145,6 +177,51 @@ export default function AdminPage() {
     } finally { setSyncingUser(null); }
   };
 
+  const deleteUserData = async (userId: string) => {
+    setDeletingUser(userId);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/data`, { method: "DELETE", credentials: "include" });
+      const data = await res.json();
+      if (data.ok) {
+        toast({ title: "Đã xóa dữ liệu", description: `${data.deletedOrders} đơn + ${data.deletedEvents} sự kiện đã xóa` });
+        refetchUsers();
+        queryClient.invalidateQueries({ queryKey: ["admin-stats"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-db-stats"] });
+      } else {
+        toast({ title: "Lỗi", description: "Không thể xóa dữ liệu", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Lỗi", description: "Không thể gọi server", variant: "destructive" });
+    } finally {
+      setDeletingUser(null);
+      setConfirmDeleteUser(null);
+    }
+  };
+
+  const runCleanup = async () => {
+    setCleaning(true);
+    setCleanResult(null);
+    try {
+      const res = await fetch("/api/admin/db/cleanup", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ daysToKeep }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setCleanResult({ deletedEvents: data.deletedEvents, cutoffDate: data.cutoffDate });
+        toast({ title: "Dọn dẹp hoàn tất", description: `Đã xóa ${data.deletedEvents} sự kiện cũ hơn ${daysToKeep} ngày` });
+        refetchDbStats();
+        queryClient.invalidateQueries({ queryKey: ["admin-stats"] });
+      } else {
+        toast({ title: "Lỗi", description: data.error ?? "Dọn dẹp thất bại", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Lỗi", description: "Không thể gọi server", variant: "destructive" });
+    } finally { setCleaning(false); }
+  };
+
   if (!isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4 text-center animate-in fade-in duration-300">
@@ -155,6 +232,8 @@ export default function AdminPage() {
       </div>
     );
   }
+
+  const totalUserPages = usersData ? Math.ceil(usersData.total / usersData.perPage) : 1;
 
   return (
     <div className="flex flex-col gap-6 animate-in fade-in duration-300">
@@ -168,28 +247,29 @@ export default function AdminPage() {
           <h1 className="text-2xl font-bold tracking-tight font-mono">QUẢN TRỊ HỆ THỐNG</h1>
           <p className="text-xs text-muted-foreground font-mono">{ADMIN_EMAIL}</p>
         </div>
-        <Button variant="ghost" size="sm" className="ml-auto font-mono text-xs" onClick={() => queryClient.invalidateQueries()}>
-          <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
+        <Button variant="ghost" size="sm" className="ml-auto font-mono text-xs gap-1.5"
+          onClick={() => queryClient.invalidateQueries()}>
+          <RefreshCw className="w-3.5 h-3.5" /> Refresh
         </Button>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
-          { icon: Users, label: "Tổng Users", value: stats?.totalUsers, color: "text-blue-400" },
-          { icon: BarChart2, label: "Tổng Đơn Hàng", value: stats?.totalOrders, color: "text-cyan-400" },
-          { icon: Activity, label: "Tổng Events", value: stats?.totalEvents, color: "text-green-400" },
+          { icon: Users, label: "Tổng Users", value: stats?.totalUsers, color: "text-blue-500" },
+          { icon: BarChart2, label: "Tổng Đơn Hàng", value: stats?.totalOrders, color: "text-indigo-500" },
+          { icon: Activity, label: "Tổng Events", value: stats?.totalEvents, color: "text-emerald-500" },
         ].map(({ icon: Icon, label, value, color }) => (
-          <Card key={label} className="bg-card border-border">
+          <Card key={label} className="bg-card shadow-sm">
             <CardContent className="p-4 flex items-center gap-3">
-              <div className="p-2 bg-primary/5 rounded-md">
+              <div className="p-2.5 bg-muted rounded-lg">
                 <Icon className={cn("w-5 h-5 shrink-0", color)} />
               </div>
               <div>
                 <p className="text-xs font-mono text-muted-foreground">{label}</p>
                 <p className="text-2xl font-mono font-bold">
                   {statsLoading
-                    ? <span className="inline-block w-8 h-7 bg-muted/40 rounded animate-pulse" />
+                    ? <span className="inline-block w-10 h-7 bg-muted rounded animate-pulse" />
                     : (value ?? 0).toLocaleString()}
                 </p>
               </div>
@@ -198,16 +278,131 @@ export default function AdminPage() {
         ))}
       </div>
 
-      {/* Users + Sync */}
-      <Card className="bg-card">
+      {/* ── DB CLEANUP ── */}
+      <Card className="bg-card shadow-sm border-orange-500/20">
         <CardHeader>
           <CardTitle className="font-mono flex items-center gap-2 text-base">
-            <Users className="w-4 h-4 text-primary" />
-            NGƯỜI DÙNG
+            <Database className="w-4 h-4 text-orange-500" />
+            DỌN DẸP CƠ SỞ DỮ LIỆU
           </CardTitle>
           <CardDescription className="font-mono text-xs">
-            Danh sách user — force sync từng người
+            Xóa logs sự kiện cũ để tránh đầy bộ nhớ. Đơn hàng và profile không bị ảnh hưởng.
           </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+
+          {/* DB Stats */}
+          {dbStatsLoading ? (
+            <div className="grid grid-cols-3 gap-3">
+              {[1, 2, 3].map(i => <div key={i} className="h-16 bg-muted/40 rounded-lg animate-pulse" />)}
+            </div>
+          ) : dbStats && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-lg bg-muted/40 border border-border space-y-1">
+                <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">Sự kiện (Events)</p>
+                <p className="text-xl font-mono font-bold">{dbStats.events.count.toLocaleString()}</p>
+                <p className="text-[10px] font-mono text-muted-foreground">
+                  Từ {formatDate(dbStats.events.oldest)} → {formatDate(dbStats.events.newest)}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-muted/40 border border-border space-y-1">
+                <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">Đơn hàng (Orders)</p>
+                <p className="text-xl font-mono font-bold">{dbStats.orders.count.toLocaleString()}</p>
+                <p className="text-[10px] font-mono text-muted-foreground">
+                  Từ {formatDate(dbStats.orders.oldest)}
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-orange-500/10 border border-orange-500/20 space-y-1">
+                <p className="text-[10px] font-mono text-orange-600/70 uppercase tracking-wider">Ước tính kích thước</p>
+                <p className="text-xl font-mono font-bold text-orange-600">{formatBytes(dbStats.estimatedSizeKb)}</p>
+                <p className="text-[10px] font-mono text-muted-foreground">{dbStats.profiles.count} profiles</p>
+              </div>
+            </div>
+          )}
+
+          {/* Cleanup controls */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4 p-4 rounded-lg bg-muted/30 border border-border">
+            <div className="space-y-1.5 flex-1">
+              <Label className="font-mono text-xs text-muted-foreground uppercase tracking-wider font-bold">
+                Giữ lại sự kiện trong vòng
+              </Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={daysToKeep}
+                  onChange={(e) => setDaysToKeep(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))}
+                  className="w-24 font-mono h-9"
+                />
+                <span className="font-mono text-sm text-muted-foreground">ngày</span>
+                <span className="text-xs font-mono text-muted-foreground/50">
+                  (sự kiện trước {new Date(Date.now() - daysToKeep * 86400000).toLocaleDateString("vi-VN")} sẽ bị xóa)
+                </span>
+              </div>
+            </div>
+            <Button
+              onClick={runCleanup}
+              disabled={cleaning}
+              variant="outline"
+              className="font-mono gap-2 border-orange-500/30 text-orange-600 hover:bg-orange-500/10 hover:text-orange-500"
+            >
+              {cleaning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+              {cleaning ? "Đang dọn..." : "Chạy dọn dẹp"}
+            </Button>
+          </div>
+
+          {/* Cleanup result */}
+          {cleanResult && (
+            <div className="flex items-center gap-2 p-3 rounded-lg border border-green-500/30 bg-green-500/10 text-sm font-mono text-green-600">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
+                Đã xóa <strong>{cleanResult.deletedEvents.toLocaleString()}</strong> sự kiện cũ
+                {" "}(trước {new Date(cleanResult.cutoffDate).toLocaleDateString("vi-VN")})
+              </span>
+            </div>
+          )}
+
+          {/* Warning */}
+          <div className="flex items-start gap-2 p-3 rounded-lg border border-yellow-500/20 bg-yellow-500/5 text-xs font-mono text-yellow-600/80">
+            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span>
+              Thao tác này không thể hoàn tác. Chỉ xóa nhật ký sự kiện — không xóa đơn hàng và profile người dùng.
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── USERS + PAGINATION ── */}
+      <Card className="bg-card shadow-sm">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="font-mono flex items-center gap-2 text-base">
+                <Users className="w-4 h-4 text-primary" />
+                NGƯỜI DÙNG
+              </CardTitle>
+              <CardDescription className="font-mono text-xs mt-0.5">
+                {usersData ? `${usersData.total} users — trang ${usersPage}/${totalUserPages}` : "Đang tải..."}
+              </CardDescription>
+            </div>
+            {/* Pagination controls */}
+            {usersData && totalUserPages > 1 && (
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" className="w-8 h-8 p-0"
+                  disabled={usersPage === 1} onClick={() => setUsersPage(p => p - 1)}>
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <span className="font-mono text-xs text-muted-foreground px-2">
+                  {usersPage}/{totalUserPages}
+                </span>
+                <Button variant="ghost" size="sm" className="w-8 h-8 p-0"
+                  disabled={usersPage >= totalUserPages} onClick={() => setUsersPage(p => p + 1)}>
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {usersLoading ? (
@@ -217,7 +412,12 @@ export default function AdminPage() {
           ) : (
             <div className="space-y-2">
               {(usersData?.users ?? []).map((u) => (
-                <div key={u.userId} className="flex items-center gap-3 p-3 rounded-lg border border-border hover:bg-accent/20 transition-colors">
+                <div key={u.userId} className="flex items-center gap-3 p-3 rounded-lg border border-border hover:bg-muted/20 transition-colors">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                    <span className="text-primary text-xs font-mono font-bold">
+                      {(u.email?.[0] ?? u.name?.[0] ?? "?").toUpperCase()}
+                    </span>
+                  </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono text-sm font-semibold truncate">
@@ -225,29 +425,52 @@ export default function AdminPage() {
                       </span>
                       {u.email === ADMIN_EMAIL && <Badge className="font-mono text-[10px]">Admin</Badge>}
                       <Badge variant="outline" className={cn("font-mono text-[10px]",
-                        u.hasApiToken ? "border-green-500/40 text-green-400" : "border-red-500/40 text-red-400")}>
+                        u.hasApiToken ? "border-green-500/40 text-green-500" : "border-red-500/40 text-red-500")}>
                         {u.hasApiToken ? `✓ ${u.apiType ?? "API"}` : "Chưa có token"}
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-3 mt-1">
+                    <div className="flex items-center gap-3 mt-0.5 flex-wrap">
                       <span className="font-mono text-xs text-muted-foreground">{u.orderCount} đơn</span>
-                      {u.apiBaseUrl && <span className="font-mono text-xs text-muted-foreground truncate opacity-40 max-w-48">{u.apiBaseUrl}</span>}
-                      <span className="font-mono text-[10px] text-muted-foreground opacity-40 ml-auto shrink-0">
+                      {u.apiBaseUrl && <span className="font-mono text-xs text-muted-foreground/40 truncate max-w-40">{u.apiBaseUrl}</span>}
+                      <span className="font-mono text-[10px] text-muted-foreground/30 ml-auto">
                         {new Date(u.createdAt).toLocaleDateString("vi-VN")}
                       </span>
                     </div>
                   </div>
-                  <Button
-                    variant="outline" size="sm"
-                    className="font-mono text-xs shrink-0 gap-1.5"
-                    disabled={syncingUser === u.userId || !u.hasApiToken}
-                    onClick={() => syncUser(u.userId)}
-                    title={u.hasApiToken ? "Force sync ngay" : "User chưa có API token"}
-                  >
-                    {syncingUser === u.userId
-                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      : <RefreshCw className="w-3.5 h-3.5" />}
-                  </Button>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {/* Sync */}
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0"
+                      disabled={syncingUser === u.userId || !u.hasApiToken}
+                      onClick={() => syncUser(u.userId)} title="Force sync">
+                      {syncingUser === u.userId
+                        ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        : <RefreshCw className="w-3.5 h-3.5" />}
+                    </Button>
+
+                    {/* Delete user data — with inline confirm */}
+                    {confirmDeleteUser === u.userId ? (
+                      <div className="flex items-center gap-1">
+                        <Button variant="destructive" size="sm" className="h-8 font-mono text-[10px] px-2"
+                          disabled={deletingUser === u.userId}
+                          onClick={() => deleteUserData(u.userId)}>
+                          {deletingUser === u.userId ? <Loader2 className="w-3 h-3 animate-spin" /> : "Xác nhận"}
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0"
+                          onClick={() => setConfirmDeleteUser(null)}>
+                          <AlertTriangle className="w-3.5 h-3.5 text-muted-foreground" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
+                        onClick={() => setConfirmDeleteUser(u.userId)}
+                        title="Xóa toàn bộ dữ liệu của user này"
+                        disabled={u.orderCount === 0}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
               {(usersData?.users ?? []).length === 0 && (
@@ -255,44 +478,63 @@ export default function AdminPage() {
               )}
             </div>
           )}
+
+          {/* Bottom pagination */}
+          {usersData && totalUserPages > 1 && (
+            <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
+              <span className="text-xs font-mono text-muted-foreground">
+                Hiển thị {(usersPage - 1) * (usersData.perPage) + 1}–{Math.min(usersPage * usersData.perPage, usersData.total)} trong {usersData.total}
+              </span>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="sm" className="font-mono text-xs h-8"
+                  disabled={usersPage === 1} onClick={() => setUsersPage(p => p - 1)}>
+                  <ChevronLeft className="w-3.5 h-3.5 mr-1" /> Trước
+                </Button>
+                <Button variant="outline" size="sm" className="font-mono text-xs h-8"
+                  disabled={usersPage >= totalUserPages} onClick={() => setUsersPage(p => p + 1)}>
+                  Sau <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {/* Auto-sync scheduler info */}
-      <Card className="bg-card border-primary/20">
+      <Card className="bg-card shadow-sm border-emerald-500/20">
         <CardHeader>
           <CardTitle className="font-mono flex items-center gap-2 text-base">
-            <Zap className="w-4 h-4 text-primary" />
+            <Zap className="w-4 h-4 text-emerald-500" />
             AUTO-SYNC SCHEDULER
           </CardTitle>
           <CardDescription className="font-mono text-xs">
-            Server tự động sync mỗi 15 phút — không cần cron ngoài. Chạy ngay sau khi server khởi động 1 phút.
+            Server tự sync mỗi 15 phút — không cần cron ngoài.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-green-500/5 border border-green-500/20">
+          <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-500/5 border border-emerald-500/20">
             <div className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
             </div>
-            <div className="font-mono text-xs">
-              <span className="text-green-400 font-semibold">Đang chạy</span>
+            <div className="font-mono text-xs flex-1">
+              <span className="text-emerald-600 font-semibold">Đang chạy</span>
               <span className="text-muted-foreground ml-2">— sync tất cả user có API token mỗi 15 phút</span>
             </div>
-            <Clock className="w-3.5 h-3.5 text-muted-foreground ml-auto shrink-0" />
+            <Clock className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
           </div>
         </CardContent>
       </Card>
 
-      {/* Cron job URLs — per user */}
-      <Card className="bg-card">
+      {/* Cron job URLs */}
+      <Card className="bg-card shadow-sm">
         <CardHeader>
           <CardTitle className="font-mono flex items-center gap-2 text-base">
             <Timer className="w-4 h-4 text-primary" />
             CRON JOB URLS
           </CardTitle>
           <CardDescription className="font-mono text-xs">
-            Link cron riêng cho từng user — dán vào dịch vụ cron bên ngoài nếu muốn trigger thủ công thêm.
+            Link cron riêng cho từng user — dán vào dịch vụ cron bên ngoài nếu cần trigger thêm.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -312,13 +554,12 @@ export default function AdminPage() {
             </div>
           )}
 
-          {/* Cron services */}
           <div className="pt-2 space-y-2 border-t border-border">
             <p className="font-mono text-xs font-bold text-muted-foreground uppercase tracking-wider">Dịch vụ cron miễn phí</p>
             <div className="grid gap-2">
               {CRON_SERVICES.map((svc) => (
                 <a key={svc.name} href={svc.url} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center gap-3 p-2.5 rounded-md border border-border hover:border-primary/40 hover:bg-accent/20 transition-colors group">
+                  className="flex items-center gap-3 p-2.5 rounded-md border border-border hover:border-primary/40 hover:bg-muted/30 transition-colors group">
                   <ExternalLink className="w-3.5 h-3.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     <span className="font-mono text-sm font-semibold">{svc.name}</span>
@@ -332,34 +573,36 @@ export default function AdminPage() {
         </CardContent>
       </Card>
 
-      {/* Recent events — all users */}
-      <Card className="bg-card">
+      {/* Recent events */}
+      <Card className="bg-card shadow-sm">
         <CardHeader>
           <CardTitle className="font-mono flex items-center gap-2 text-base">
             <Activity className="w-4 h-4 text-primary" />
             NHẬT KÝ HỆ THỐNG
-            <Badge variant="outline" className="font-mono text-[10px] ml-auto">50 sự kiện gần nhất</Badge>
+            <Badge variant="outline" className="font-mono text-[10px] ml-auto">50 gần nhất</Badge>
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <div className="divide-y divide-border/50">
             {(eventsData?.events ?? []).map((e) => (
-              <div key={e.id} className="flex items-center gap-2 px-4 py-2.5 hover:bg-accent/10 transition-colors text-xs font-mono">
-                <span className="text-muted-foreground/50 shrink-0 w-28 truncate hidden sm:block">{e.userId.slice(0, 10)}…</span>
+              <div key={e.id} className="flex items-center gap-2 px-4 py-2.5 hover:bg-muted/20 transition-colors text-xs font-mono">
+                <span className="text-muted-foreground/40 shrink-0 w-24 truncate hidden sm:block">{e.userId.slice(0, 10)}…</span>
                 <span className="text-primary shrink-0 font-medium">#{e.orderId}</span>
-                <span className="shrink-0">
+                <span className="shrink-0 flex items-center gap-1">
                   {e.oldStatus !== null && (
-                    <span className={cn("mr-1", STATUS_COLORS[e.oldStatus] ?? "text-muted-foreground")}>
+                    <span className={cn("mr-0.5", STATUS_COLORS[e.oldStatus] ?? "text-muted-foreground")}>
                       {STATUS_LABELS[e.oldStatus] ?? e.oldStatus}
                     </span>
                   )}
-                  {e.oldStatus !== null && <span className="text-muted-foreground/40 mr-1">→</span>}
+                  {e.oldStatus !== null && <span className="text-muted-foreground/30 mx-0.5">→</span>}
                   <span className={STATUS_COLORS[e.newStatus] ?? "text-muted-foreground"}>
                     {STATUS_LABELS[e.newStatus] ?? e.newStatus}
                   </span>
                 </span>
-                <Badge variant="outline" className="font-mono text-[10px] shrink-0 ml-1">{e.source}</Badge>
-                <span className="text-muted-foreground/40 ml-auto shrink-0">{new Date(e.createdAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}</span>
+                <Badge variant="outline" className="font-mono text-[10px] shrink-0">{e.source}</Badge>
+                <span className="text-muted-foreground/30 ml-auto shrink-0">
+                  {new Date(e.createdAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}
+                </span>
               </div>
             ))}
             {(eventsData?.events ?? []).length === 0 && (
