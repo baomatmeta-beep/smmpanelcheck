@@ -42,12 +42,12 @@ export default function Events() {
                     Đang tải dữ liệu...
                   </td>
                 </tr>
-              ) : !eventData?.events.length ? (
+              ) : !(eventData?.events?.length) ? (
                 <tr>
                   <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">Không có dữ liệu kiện nào.</td>
                 </tr>
               ) : (
-                eventData.events.map((event) => (
+                (eventData.events ?? []).map((event) => (
                   <tr key={event.id} className="hover:bg-muted/50 transition-colors">
                     <td className="px-4 py-3 text-muted-foreground">
                       {format(new Date(event.createdAt), "dd/MM/yyyy HH:mm:ss")}
